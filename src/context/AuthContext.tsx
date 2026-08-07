@@ -77,10 +77,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         // 2. Second, check if there's a social/Neon Auth session
         try {
-          const sessionRes = await neonAuth.getSession();
-          if (sessionRes?.data?.user) {
-            const socialUser = sessionRes.data.user;
-            
+          const sessionRes: any = await neonAuth.getSession();
+          const socialUser = sessionRes?.data?.user || sessionRes?.user || sessionRes?.session?.user;
+
+          if (socialUser) {
             // Retry up to 3 times in case Render backend is cold-starting
             let socialLoginRes: Response | null = null;
             for (let attempt = 0; attempt < 3; attempt++) {
@@ -169,9 +169,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async () => {
     try {
+      const callbackURL = `${window.location.origin.replace(/\/$/, '')}/dashboard`;
       await neonAuth.signIn.social({
         provider: 'google',
-        callbackURL: window.location.origin + '/dashboard',
+        callbackURL,
       });
     } catch (e) {
       console.error('Google Sign-in error:', e);
