@@ -4,20 +4,41 @@ import { Calendar, BookOpen, TrendingUp, ChevronRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import Loader from '../components/Loader';
+import { API_BASE_URL } from '../config';
 
 interface VocabStats {
   totalPracticed: number;
   mastered: number;
   learning: number;
-  streakWordsCount: number;
+  streakWordsCount?: number;
 }
 
 interface QuizAttempt {
   id: string;
-  score: number;
-  totalQuestions: number;
   section: string;
-  attemptedAt: string;
+  totalQuestions: number;
+  score: number;
+  attemptedAt?: string;
+  quizType?: string;
+  correctAnswers?: number;
+  timeSpentSeconds?: number;
+  createdAt?: string;
+}
+
+interface PlanTask {
+  id: string;
+  title: string;
+  category: string;
+  estimatedMinutes: number;
+  completed: boolean;
+}
+
+interface PlanDay {
+  dayNumber: number;
+  title: string;
+  focusArea: string;
+  completed: boolean;
+  tasks: PlanTask[];
 }
 
 interface PlanDetails {
@@ -26,17 +47,7 @@ interface PlanDetails {
     title: string;
     description: string;
   };
-  days: Array<{
-    id: string;
-    dayNumber: number;
-    weekNumber: number;
-    tasks: Array<{
-      id: string;
-      title: string;
-      taskType: string;
-      completed: boolean;
-    }>;
-  }>;
+  days: PlanDay[];
 }
 
 export const Dashboard: React.FC = () => {
@@ -54,9 +65,9 @@ export const Dashboard: React.FC = () => {
         const headers = { 'Authorization': `Bearer ${token}` };
 
         // Run fetches in parallel using Promise.all
-        const vocabPromise = fetch('http://localhost:5000/api/vocab/stats', { headers }).then(r => r.json());
-        const quizPromise = fetch('http://localhost:5000/api/practice/quiz/history', { headers }).then(r => r.json());
-        const plansPromise = fetch('http://localhost:5000/api/study-plans', { headers }).then(r => r.json());
+        const vocabPromise = fetch(`${API_BASE_URL}/api/vocab/stats`, { headers }).then(r => r.json());
+        const quizPromise = fetch(`${API_BASE_URL}/api/practice/quiz/history`, { headers }).then(r => r.json());
+        const plansPromise = fetch(`${API_BASE_URL}/api/study-plans`, { headers }).then(r => r.json());
 
         const [vocabData, quizData, plans] = await Promise.all([vocabPromise, quizPromise, plansPromise]);
 
@@ -64,7 +75,7 @@ export const Dashboard: React.FC = () => {
         setQuizzes(quizData);
 
         if (plans.length > 0) {
-          const detailRes = await fetch(`http://localhost:5000/api/study-plans/${plans[0].id}/days`, { headers });
+          const detailRes = await fetch(`${API_BASE_URL}/api/study-plans/${plans[0].id}/days`, { headers });
           const detailData = await detailRes.json();
           setPlanDetails(detailData);
         }
@@ -169,7 +180,7 @@ export const Dashboard: React.FC = () => {
                 fill="var(--text-muted)"
                 fontSize="8"
               >
-                {p.section.toUpperCase()}
+                {(p.section || p.quizType || 'QUIZ').toUpperCase()}
               </text>
             </g>
           ))}

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { API_BASE_URL } from '../config';
 
 type Theme = 'light' | 'dark';
 
@@ -29,7 +30,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const token = localStorage.getItem('token');
     if (token) {
       try {
-        await fetch('http://localhost:5000/api/auth/theme', {
+        await fetch(`${API_BASE_URL}/api/auth/theme`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',

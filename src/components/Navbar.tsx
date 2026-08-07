@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Trophy, Flame, Award, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TypewriterText } from './TypewriterText';
+import { API_BASE_URL } from '../config';
 
 export const Navbar: React.FC = () => {
   const { user, token, isAuthenticated } = useAuth();
@@ -19,7 +20,7 @@ export const Navbar: React.FC = () => {
   const fetchLeaderboard = async () => {
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:5000/api/auth/leaderboard', {
+      const res = await fetch(`${API_BASE_URL}/api/auth/leaderboard`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {

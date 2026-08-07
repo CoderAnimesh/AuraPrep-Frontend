@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../config';
 import {
   BookOpen,
   Check,
@@ -251,11 +252,11 @@ export const StudyPlans: React.FC = () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const plansRes = await fetch('http://localhost:5000/api/study-plans', { headers });
+      const plansRes = await fetch(`${API_BASE_URL}/api/study-plans`, { headers });
       const plans = await plansRes.json();
 
       if (Array.isArray(plans) && plans.length > 0) {
-        const detailRes = await fetch(`http://localhost:5000/api/study-plans/${plans[0].id}/days`, { headers });
+        const detailRes = await fetch(`${API_BASE_URL}/api/study-plans/${plans[0].id}/days`, { headers });
         const detailData = await detailRes.json();
 
         if (detailData && detailData.days && detailData.days.length > 0) {
@@ -298,7 +299,7 @@ export const StudyPlans: React.FC = () => {
 
     if (token) {
       try {
-        await fetch(`http://localhost:5000/api/study-plans/tasks/${taskId}/toggle`, {
+        await fetch(`${API_BASE_URL}/api/study-plans/tasks/${taskId}/toggle`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { neonAuth } from '../neon';
+import { API_BASE_URL } from '../config';
 
 interface User {
   id: string;
@@ -48,7 +49,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // 1. First, check if standard local token exists and verify it
         if (token) {
           try {
-            const res = await fetch('http://localhost:5000/api/auth/me', {
+            const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
               headers: {
                 'Authorization': `Bearer ${token}`
               }
@@ -77,7 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const sessionRes = await neonAuth.getSession();
           if (sessionRes?.data?.user) {
             const socialUser = sessionRes.data.user;
-            const res = await fetch('http://localhost:5000/api/auth/social-login', {
+            const res = await fetch(`${API_BASE_URL}/api/auth/social-login`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -114,7 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [token]);
 
   const login = async (email: string, password: string) => {
-    const res = await fetch('http://localhost:5000/api/auth/login', {
+    const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
@@ -134,7 +135,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const register = async (email: string, name: string, password: string) => {
-    const res = await fetch('http://localhost:5000/api/auth/register', {
+    const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, name, password })
@@ -178,7 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setupProfile = async (username: string, country: string, gender: string) => {
     if (!token) throw new Error('Not authenticated');
-    const res = await fetch('http://localhost:5000/api/auth/setup-profile', {
+    const res = await fetch(`${API_BASE_URL}/api/auth/setup-profile`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -198,7 +199,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateUsername = async (username: string) => {
     if (!token) throw new Error('Not authenticated');
-    const res = await fetch('http://localhost:5000/api/auth/update-username', {
+    const res = await fetch(`${API_BASE_URL}/api/auth/update-username`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -218,7 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const updateProfile = async (country: string, gender: string) => {
     if (!token) throw new Error('Not authenticated');
-    const res = await fetch('http://localhost:5000/api/auth/update-profile', {
+    const res = await fetch(`${API_BASE_URL}/api/auth/update-profile`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',

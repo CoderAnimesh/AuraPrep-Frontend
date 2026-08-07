@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../config';
 import {
   Edit3,
   Clock,
@@ -147,7 +148,7 @@ export const PracticeArea: React.FC = () => {
     try {
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      let url = `http://localhost:5000/api/practice/questions/infinite?amount=10&page=${pageNum}&section=${sectionFilter}`;
+      let url = `${API_BASE_URL}/api/practice/questions/infinite?amount=10&page=${pageNum}&section=${sectionFilter}`;
 
       const res = await fetch(url, { headers });
       const data = await res.json();
@@ -193,7 +194,7 @@ export const PracticeArea: React.FC = () => {
     setPage(nextPage);
 
     try {
-      const url = `http://localhost:5000/api/practice/questions/infinite?amount=10&page=${nextPage}&section=${sectionFilter}`;
+      const url = `${API_BASE_URL}/api/practice/questions/infinite?amount=10&page=${nextPage}&section=${sectionFilter}`;
       const res = await fetch(url);
       const data = await res.json();
 
@@ -245,7 +246,7 @@ export const PracticeArea: React.FC = () => {
     const nextPage = page + 1;
     setPage(nextPage);
     try {
-      const url = `http://localhost:5000/api/practice/questions/infinite?amount=10&page=${nextPage}&section=${sectionFilter}`;
+      const url = `${API_BASE_URL}/api/practice/questions/infinite?amount=10&page=${nextPage}&section=${sectionFilter}`;
       const res = await fetch(url);
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) {
@@ -352,7 +353,7 @@ export const PracticeArea: React.FC = () => {
 
     if (token) {
       try {
-        await fetch('http://localhost:5000/api/practice/quiz/submit', {
+        await fetch(`${API_BASE_URL}/api/practice/quiz/submit`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

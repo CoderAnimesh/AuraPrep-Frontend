@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../config';
 import {
   Volume2,
   Trophy,
@@ -220,7 +221,7 @@ export const VocabHub: React.FC = () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${token}` };
-      const url = `http://localhost:5000/api/vocab/groups/${selectedGroup}/words?language=${selectedLanguage}`;
+      const url = `${API_BASE_URL}/api/vocab/groups/${selectedGroup}/words?language=${selectedLanguage}`;
       const res = await fetch(url, { headers });
 
       if (res.ok) {
@@ -242,7 +243,7 @@ export const VocabHub: React.FC = () => {
     const backendStatus = status === 'not_started' ? 'learning' : status;
 
     try {
-      const res = await fetch(`http://localhost:5000/api/vocab/words/${wordId}/status`, {
+      const res = await fetch(`${API_BASE_URL}/api/vocab/words/${wordId}/status`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -553,7 +554,7 @@ export const VocabHub: React.FC = () => {
 
       // Reset statuses in backend database
       resetWords.forEach((w) => {
-        fetch(`http://localhost:5000/api/vocab/words/${w.id}/status`, {
+        fetch(`${API_BASE_URL}/api/vocab/words/${w.id}/status`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
