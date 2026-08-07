@@ -1,0 +1,98 @@
+import React, { useRef } from 'react';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { Sidebar } from './components/Sidebar';
+import { LandingPage } from './pages/LandingPage';
+import { Login } from './pages/Login';
+import { Dashboard } from './pages/Dashboard';
+import { StudyPlans } from './pages/StudyPlans';
+import { VocabHub } from './pages/VocabHub';
+import { PracticeArea } from './pages/PracticeArea';
+import { Settings } from './pages/Settings';
+import { Onboarding } from './components/Onboarding';
+import { useAuth } from './context/AuthContext';
+import { useTheme } from './context/ThemeContext';
+import { useCanvasBackground } from './hooks/useCanvasBackground';
+import Loader from './components/Loader';
+import { Navbar } from './components/Navbar';
+
+const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, loading } = useAuth();
+  if (loading) return <Loader fullScreen message="Verifying Session..." />;
+  return isAuthenticated ? <>{children}</> : <Navigate to="/login" />;
+};
+
+export default function App() {
+  const { theme } = useTheme();
+  const { loading, isAuthenticated, user } = useAuth();
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useCanvasBackground(canvasRef, theme);
+
+  if (loading) {
+    return <Loader fullScreen message="Preparing AuraPrep..." />;
+  }
+
+  // Force onboarding profile setup if incomplete
+  if (isAuthenticated && user && user.profileCompleted === 0) {
+    return (
+      <div className="app-container">
+        <canvas className="canvas-bg" ref={canvasRef} />
+        <Onboarding />
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-container">
+      <canvas className="canvas-bg" ref={canvasRef} />
+
+      <div className="sidebar-layout">
+        <Sidebar />
+      </div>
+
+      <main className="main-content">
+        <Navbar />
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<Login />} />
+
+          <Route
+            path="/dashboard"
+            element={
+              <PrivateRoute>
+                <Dashboard />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/plans"
+            element={
+              <PrivateRoute>
+                <StudyPlans />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/vocab"
+            element={
+              <PrivateRoute>
+                <VocabHub />
+              </PrivateRoute>
+            }
+          />
+          <Route path="/practice" element={<PracticeArea />} />
+          <Route
+            path="/settings"
+            element={
+              <PrivateRoute>
+                <Settings />
+              </PrivateRoute>
+            }
+          />
+
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
