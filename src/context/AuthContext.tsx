@@ -37,36 +37,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
   const [loading, setLoading] = useState(true);
-  const checkInProgress = useRef(false);
+  const initializedRef = useRef(false);
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
+
     const checkAuth = async () => {
-      if (checkInProgress.current) return;
-      checkInProgress.current = true;
+      const storedToken = localStorage.getItem('token');
 
       try {
         // 1. First, check if standard local token exists and verify it
-        if (token) {
+        if (storedToken) {
           try {
             const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
               headers: {
-                'Authorization': `Bearer ${token}`
+                'Authorization': `Bearer ${storedToken}`
               }
             });
 
             if (res.ok) {
               const userData = await res.json();
               setUser(userData);
-              document.documentElement.setAttribute('data-theme', userData.themePreference);
-              localStorage.setItem('theme', userData.themePreference);
+              setToken(storedToken);
+              document.documentElement.setAttribute('data-theme', userData.themePreference || 'dark');
+              localStorage.setItem('theme', userData.themePreference || 'dark');
               setLoading(false);
               return;
-            } else {
+            } else if (res.status === 401 || res.status === 403) {
               // Token invalid or expired, clear it
               localStorage.removeItem('token');
               setToken(null);
-              setUser(null);
             }
           } catch (err) {
             console.error('Verify user session error:', err);
@@ -78,24 +80,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const sessionRes = await neonAuth.getSession();
           if (sessionRes?.data?.user) {
             const socialUser = sessionRes.data.user;
-            const res = await fetch(`${API_BASE_URL}/api/auth/social-login`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                email: socialUser.email,
-                name: socialUser.name || socialUser.email.split('@')[0]
-              })
-            });
+            
+            // Retry up to 3 times in case Render backend is cold-starting
+            let socialLoginRes: Response | null = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              try {
+                socialLoginRes = await fetch(`${API_BASE_URL}/api/auth/social-login`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    email: socialUser.email,
+                    name: socialUser.name || socialUser.email.split('@')[0]
+                  })
+                });
+                if (socialLoginRes.ok) break;
+              } catch (e) {
+                console.warn(`Social login attempt ${attempt + 1} failed, retrying...`, e);
+                await new Promise(r => setTimeout(r, 1500));
+              }
+            }
 
-            if (res.ok) {
-              const data = await res.json();
+            if (socialLoginRes && socialLoginRes.ok) {
+              const data = await socialLoginRes.json();
               localStorage.setItem('token', data.token);
               setToken(data.token);
               setUser(data.user);
-              document.documentElement.setAttribute('data-theme', data.user.themePreference);
-              localStorage.setItem('theme', data.user.themePreference);
+              document.documentElement.setAttribute('data-theme', data.user.themePreference || 'dark');
+              localStorage.setItem('theme', data.user.themePreference || 'dark');
               setLoading(false);
-              navigate('/dashboard');
+              navigate('/dashboard', { replace: true });
               return;
             }
           }
@@ -105,14 +118,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         // 3. Neither local token nor social session was valid
         setUser(null);
+        setToken(null);
       } finally {
         setLoading(false);
-        checkInProgress.current = false;
       }
     };
 
     checkAuth();
-  }, [token]);
+  }, []);
 
   const login = async (email: string, password: string) => {
     const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
