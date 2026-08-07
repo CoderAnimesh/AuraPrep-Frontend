@@ -1,11 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Trophy, Flame, Award, X } from 'lucide-react';
+import { Trophy, Flame, Award, X, Menu } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TypewriterText } from './TypewriterText';
 import { API_BASE_URL } from '../config';
 
-export const Navbar: React.FC = () => {
+interface NavbarProps {
+  onToggleMobileMenu?: () => void;
+  isMobileMenuOpen?: boolean;
+}
+
+export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenuOpen }) => {
   const { user, token, isAuthenticated } = useAuth();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [leaderboardData, setLeaderboardData] = useState<any[]>([]);
@@ -58,7 +63,7 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <header style={{
+      <header className="navbar-header" style={{
         height: '70px',
         width: '100%',
         background: 'var(--bg-glass)',
@@ -72,22 +77,31 @@ export const Navbar: React.FC = () => {
         top: 0,
         zIndex: 5
       }}>
-        {/* Title */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        {/* Mobile menu toggle + Title */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          {onToggleMobileMenu && (
+            <button
+              className="mobile-menu-btn"
+              onClick={onToggleMobileMenu}
+              aria-label="Toggle Navigation"
+            >
+              {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          )}
           <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '6px' }}>
             <TypewriterText text="AuraPrep" className="cosmic-text-gradient" />
-            <span style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Workspace</span>
+            <span className="navbar-hide-mobile" style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Workspace</span>
           </h2>
         </div>
 
         {/* Status panel */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+        <div className="navbar-status-panel" style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
           {/* Streak */}
           {user.loginStreak !== undefined && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} title="Daily Login Streak">
               <Flame size={20} style={{ color: 'var(--accent-secondary)' }} />
               <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {user.loginStreak} Day{user.loginStreak > 1 ? 's' : ''}
+                {user.loginStreak}<span className="navbar-hide-mobile"> Day{user.loginStreak > 1 ? 's' : ''}</span>
               </span>
             </div>
           )}
@@ -125,7 +139,7 @@ export const Navbar: React.FC = () => {
             }}
           >
             <Trophy size={16} style={{ color: '#eab308' }} />
-            <span>Leaderboard</span>
+            <span className="navbar-hide-mobile">Leaderboard</span>
           </button>
         </div>
       </header>

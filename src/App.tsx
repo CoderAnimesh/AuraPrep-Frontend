@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { LandingPage } from './pages/LandingPage';
@@ -25,6 +25,7 @@ export default function App() {
   const { theme } = useTheme();
   const { loading, isAuthenticated, user } = useAuth();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useCanvasBackground(canvasRef, theme);
 
@@ -46,12 +47,25 @@ export default function App() {
     <div className="app-container">
       <canvas className="canvas-bg" ref={canvasRef} />
 
-      <div className="sidebar-layout">
+      <div className="sidebar-layout desktop-sidebar-container">
         <Sidebar />
       </div>
 
+      {/* Mobile Drawer Overlay */}
+      <div
+        className={`mobile-drawer-backdrop ${isMobileMenuOpen ? 'open' : ''}`}
+        onClick={() => setIsMobileMenuOpen(false)}
+      >
+        <div className="mobile-drawer-content" onClick={(e) => e.stopPropagation()}>
+          <Sidebar onClose={() => setIsMobileMenuOpen(false)} />
+        </div>
+      </div>
+
       <main className="main-content">
-        <Navbar />
+        <Navbar
+          onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+          isMobileMenuOpen={isMobileMenuOpen}
+        />
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<Login />} />

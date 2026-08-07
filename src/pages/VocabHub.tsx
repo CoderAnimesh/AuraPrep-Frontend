@@ -794,7 +794,7 @@ export const VocabHub: React.FC = () => {
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '24px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '24px' }}>
                 {words.map((w) => {
                   const isFlipped = flippedWordIds[w.id];
                   const isMastered = w.status === 'mastered';

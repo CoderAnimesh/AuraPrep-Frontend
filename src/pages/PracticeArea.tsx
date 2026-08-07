@@ -575,7 +575,7 @@ export const PracticeArea: React.FC = () => {
               </div>
             ) : (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '18px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '18px' }}>
                   {displayQuestions.map((q, i) => (
                     <div
                       key={q.id || i}
@@ -670,7 +670,7 @@ export const PracticeArea: React.FC = () => {
           </div>
 
           {/* Question & Scratchpad Split Layout */}
-          <div style={{ display: 'grid', gridTemplateColumns: showScratchpad ? '1fr 1fr' : '1fr', gap: '20px' }}>
+          <div className="quiz-practice-grid" style={{ display: 'grid', gridTemplateColumns: showScratchpad ? '1fr 1fr' : '1fr', gap: '20px' }}>
             {/* Question Card */}
             <div className="cosmic-glass" style={{ padding: '32px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

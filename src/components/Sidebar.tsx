@@ -5,13 +5,18 @@ import { useTheme } from '../context/ThemeContext';
 import { BookOpen, Award, BarChart2, CheckSquare, Sun, Moon, LogOut, LogIn, Compass, Settings } from 'lucide-react';
 import { TypewriterText } from './TypewriterText';
 
-export const Sidebar: React.FC = () => {
+interface SidebarProps {
+  onClose?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
   const { user, logout, isAuthenticated } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const handleLogout = () => {
     logout();
+    onClose?.();
     navigate('/');
   };
 
@@ -78,6 +83,7 @@ export const Sidebar: React.FC = () => {
             <NavLink
               key={item.to}
               to={item.to}
+              onClick={() => onClose?.()}
               style={({ isActive }) => ({
                 display: 'flex',
                 alignItems: 'center',
