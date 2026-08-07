@@ -17,7 +17,11 @@ export const Login: React.FC = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (isAuthenticated) {
+    const params = new URLSearchParams(window.location.search);
+    const urlError = params.get('error_description') || params.get('error') || params.get('message');
+    if (urlError) {
+      setError(decodeURIComponent(urlError));
+    } else if (isAuthenticated) {
       navigate('/dashboard');
     }
   }, [isAuthenticated, navigate]);

@@ -77,10 +77,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         // 2. Second, check if there's a social/Neon Auth session
         try {
+          console.log('[Auth] Checking Neon Auth session...');
           const sessionRes: any = await neonAuth.getSession();
-          const socialUser = sessionRes?.data?.user || sessionRes?.user || sessionRes?.session?.user;
+          console.log('[Auth] Neon Auth getSession result:', sessionRes);
 
-          if (socialUser) {
+          const socialUser = sessionRes?.data?.user || sessionRes?.user || sessionRes?.session?.user;
+          const userEmail = socialUser?.email || socialUser?.user_metadata?.email || socialUser?.emailAddress;
+          const userName = socialUser?.name || socialUser?.user_metadata?.name || socialUser?.displayName || (userEmail ? userEmail.split('@')[0] : 'User');
+
+          if (userEmail) {
+            console.log('[Auth] Found social user email:', userEmail, 'Name:', userName);
+
             // Retry up to 3 times in case Render backend is cold-starting
             let socialLoginRes: Response | null = null;
             for (let attempt = 0; attempt < 3; attempt++) {
@@ -89,19 +96,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
-                    email: socialUser.email,
-                    name: socialUser.name || socialUser.email.split('@')[0]
+                    email: userEmail,
+                    name: userName
                   })
                 });
                 if (socialLoginRes.ok) break;
+                console.warn(`[Auth] Social login attempt ${attempt + 1} returned status ${socialLoginRes.status}`);
               } catch (e) {
-                console.warn(`Social login attempt ${attempt + 1} failed, retrying...`, e);
+                console.warn(`[Auth] Social login attempt ${attempt + 1} network error, retrying...`, e);
                 await new Promise(r => setTimeout(r, 1500));
               }
             }
 
             if (socialLoginRes && socialLoginRes.ok) {
               const data = await socialLoginRes.json();
+              console.log('[Auth] Social login succeeded! Token set.');
               localStorage.setItem('token', data.token);
               setToken(data.token);
               setUser(data.user);
@@ -110,10 +119,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setLoading(false);
               navigate('/dashboard', { replace: true });
               return;
+            } else {
+              console.error('[Auth] Social login failed on backend:', socialLoginRes?.status);
             }
+          } else {
+            console.log('[Auth] No social user email found in sessionRes.');
           }
         } catch (err) {
-          console.error('Neon Auth session verification error:', err);
+          console.error('[Auth] Neon Auth session verification error:', err);
         }
 
         // 3. Neither local token nor social session was valid
