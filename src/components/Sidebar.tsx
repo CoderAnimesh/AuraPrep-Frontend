@@ -1,9 +1,7 @@
 import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
-import { BookOpen, Award, BarChart2, CheckSquare, Sun, Moon, LogOut, LogIn, Compass, Settings } from 'lucide-react';
-import { TypewriterText } from './TypewriterText';
+import { BookOpen, Award, BarChart2, CheckSquare, LogOut, LogIn, Compass, Settings } from 'lucide-react';
 
 interface SidebarProps {
   onClose?: () => void;
@@ -11,7 +9,6 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
   const { user, logout, isAuthenticated } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -32,7 +29,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
   ];
 
   return (
-    <aside className="glass-panel" style={{
+    <aside style={{
       height: 'calc(100vh - 40px)',
       margin: '20px',
       width: '260px',
@@ -42,43 +39,47 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
       position: 'sticky',
       top: '20px',
       zIndex: 10,
-      padding: '24px 16px'
+      padding: '24px 18px',
+      background: '#ffffff',
+      border: '1px solid #e2e8f0',
+      borderRadius: '16px',
+      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)'
     }}>
       <div>
-        {/* Logo */}
+        {/* Clean Brand Logo */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
           gap: '12px',
-          padding: '0 8px 24px 8px',
-          borderBottom: '1px solid var(--border-color)',
-          marginBottom: '24px'
+          padding: '0 4px 20px 4px',
+          borderBottom: '1px solid #e2e8f0',
+          marginBottom: '20px'
         }}>
           <div style={{
-            background: 'linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-secondary) 100%)',
-            width: '38px',
-            height: '38px',
-            borderRadius: '12px',
+            background: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
+            width: '36px',
+            height: '36px',
+            borderRadius: '10px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             color: '#fff',
-            fontWeight: 900,
-            fontSize: '1.25rem',
-            boxShadow: '0 4px 15px var(--border-color-glow)'
+            fontWeight: 800,
+            fontSize: '1.2rem',
+            boxShadow: '0 2px 8px rgba(217, 119, 6, 0.25)'
           }}>
             A
           </div>
           <div>
-            <h2 style={{ fontSize: '1.2rem', lineHeight: 1.2, fontWeight: 800 }}>
-              <TypewriterText text="AuraPrep" className="cosmic-text-gradient" />
+            <h2 style={{ fontSize: '1.15rem', lineHeight: 1.2, fontWeight: 800, color: '#0f172a' }}>
+              AuraPrep
             </h2>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>GRE Mastery Ecosystem</span>
+            <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 500 }}>GRE Prep Ecosystem</span>
           </div>
         </div>
 
-        {/* Nav list */}
-        <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {/* Navigation list */}
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -88,79 +89,61 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                 display: 'flex',
                 alignItems: 'center',
                 gap: '12px',
-                padding: '12px 16px',
-                borderRadius: 'var(--radius-md)',
-                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                background: isActive ? 'var(--accent-glow)' : 'transparent',
-                border: isActive ? '1px solid var(--border-color-glow)' : '1px solid transparent',
-                fontWeight: isActive ? 600 : 500,
-                transition: 'all var(--transition-fast)'
+                padding: '10px 14px',
+                borderRadius: '10px',
+                color: isActive ? '#d97706' : '#64748b',
+                background: isActive ? 'rgba(217, 119, 6, 0.08)' : 'transparent',
+                border: isActive ? '1px solid rgba(217, 119, 6, 0.2)' : '1px solid transparent',
+                fontWeight: isActive ? 700 : 500,
+                fontSize: '0.92rem',
+                transition: 'all 0.15s ease'
               })}
             >
-              <item.icon size={20} style={{ color: 'var(--accent-primary)' }} />
-              <span style={{ fontSize: '0.95rem' }}>{item.label}</span>
+              {({ isActive }) => (
+                <>
+                  <item.icon size={18} style={{ color: isActive ? '#d97706' : '#94a3b8' }} />
+                  <span>{item.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
       </div>
 
       <div>
-        {/* Theme and Profile */}
+        {/* User Card */}
         <div style={{
-          borderTop: '1px solid var(--border-color)',
+          borderTop: '1px solid #e2e8f0',
           paddingTop: '16px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '16px'
+          gap: '12px'
         }}>
-          {/* Theme Toggle */}
-          <button
-            onClick={toggleTheme}
-            className="btn btn-secondary"
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '10px',
-              padding: '10px'
-            }}
-          >
-            {theme === 'light' ? (
-              <>
-                <Moon size={18} />
-                <span>Dark Mode</span>
-              </>
-            ) : (
-              <>
-                <Sun size={18} />
-                <span>Light Mode</span>
-              </>
-            )}
-          </button>
-
-          {/* User Badge */}
           {isAuthenticated && user ? (
             <div style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '8px',
-              borderRadius: 'var(--radius-md)',
-              background: 'rgba(99, 102, 241, 0.05)',
-              border: '1px solid var(--border-color)'
+              padding: '10px 12px',
+              borderRadius: '12px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0'
             }}>
               <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', gap: '2px' }}>
-                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>{user.username || user.name}</span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>{user.email}</span>
-                <div style={{ display: 'flex', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                  {user.username || user.name}
+                </span>
+                <span style={{ fontSize: '0.72rem', color: '#64748b', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                  {user.email}
+                </span>
+                <div style={{ display: 'flex', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
                   {user.loginStreak !== undefined && (
-                    <span style={{ fontSize: '0.65rem', background: 'rgba(236, 72, 153, 0.1)', color: 'var(--accent-secondary)', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
+                    <span style={{ fontSize: '0.68rem', background: 'rgba(217, 119, 6, 0.1)', color: '#d97706', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
                       🔥 {user.loginStreak} Day{user.loginStreak > 1 ? 's' : ''}
                     </span>
                   )}
                   {user.preparationLevel && (
-                    <span style={{ fontSize: '0.65rem', background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
+                    <span style={{ fontSize: '0.68rem', background: '#e2e8f0', color: '#334155', padding: '2px 6px', borderRadius: '4px', fontWeight: 700 }}>
                       ⚡ {user.preparationLevel}
                     </span>
                   )}
@@ -172,27 +155,29 @@ export const Sidebar: React.FC<SidebarProps> = ({ onClose }) => {
                   background: 'transparent',
                   border: 'none',
                   cursor: 'pointer',
-                  color: 'var(--accent-error)',
-                  padding: '4px',
+                  color: '#94a3b8',
+                  padding: '6px',
                   display: 'flex',
-                  alignItems: 'center'
+                  alignItems: 'center',
+                  borderRadius: '6px',
+                  transition: 'color 0.15s ease'
                 }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = '#ef4444')}
+                onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
                 title="Log Out"
               >
                 <LogOut size={18} />
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <button
-                onClick={() => navigate('/login')}
-                className="btn btn-primary"
-                style={{ width: '100%', padding: '10px' }}
-              >
-                <LogIn size={16} />
-                <span>Login</span>
-              </button>
-            </div>
+            <button
+              onClick={() => navigate('/login')}
+              className="btn btn-primary"
+              style={{ width: '100%', padding: '10px' }}
+            >
+              <LogIn size={16} />
+              <span>Login</span>
+            </button>
           )}
         </div>
       </div>

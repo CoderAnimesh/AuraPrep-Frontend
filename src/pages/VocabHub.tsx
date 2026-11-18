@@ -18,6 +18,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import Loader from '../components/Loader';
+import RazorpayModal from '../components/RazorpayModal';
 
 interface Word {
   id: string;
@@ -43,8 +44,59 @@ const LANGUAGE_MAP = [
 ];
 
 export const VocabHub: React.FC = () => {
-  const { token } = useAuth();
+  const { user, token } = useAuth();
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>('flashcards');
+
+  const unlockedLanguagesMap = React.useMemo<Record<string, { plan: string; expiresAt: string }>>(() => {
+    try {
+      if (user && user.unlockedLanguages) {
+        return JSON.parse(user.unlockedLanguages);
+      }
+    } catch (e) {}
+    return {};
+  }, [user]);
+
+  const isLanguageUnlocked = (langCode: string): boolean => {
+    const code = langCode.toLowerCase();
+    if (code === 'english') return true; // English module 1 is always free
+
+    const langData = unlockedLanguagesMap[code];
+    if (langData && langData.expiresAt && new Date(langData.expiresAt).getTime() > Date.now()) {
+      return true;
+    }
+
+    // Backwards-compatibility with old subscriptions
+    if (
+      user?.vocabPlanType &&
+      user.vocabPlanType !== 'none' &&
+      user.vocabExpiresAt &&
+      new Date(user.vocabExpiresAt).getTime() > Date.now()
+    ) {
+      return true;
+    }
+
+    return false;
+  };
+
+  const getLanguagePlan = (langCode: string): 'monthly' | 'yearly' | 'none' => {
+    const code = langCode.toLowerCase();
+    const langData = unlockedLanguagesMap[code];
+    if (langData && langData.expiresAt && new Date(langData.expiresAt).getTime() > Date.now()) {
+      return langData.plan === 'yearly' ? 'yearly' : 'monthly';
+    }
+    if (
+      code === 'english' &&
+      user?.vocabPlanType &&
+      user.vocabPlanType !== 'none' &&
+      user.vocabExpiresAt &&
+      new Date(user.vocabExpiresAt).getTime() > Date.now()
+    ) {
+      return user.vocabPlanType === 'yearly' ? 'yearly' : 'monthly';
+    }
+    return 'none';
+  };
+
   const [selectedLanguage, setSelectedLanguage] = useState<string>(() => {
     return localStorage.getItem('vocab_selected_language') || 'english';
   });
@@ -54,6 +106,7 @@ export const VocabHub: React.FC = () => {
   });
   const [words, setWords] = useState<Word[]>([]);
   const [loading, setLoading] = useState(true);
+
 
   // Cache
   const [cache, setCache] = useState<Record<string, Word[]>>({});
@@ -183,8 +236,36 @@ export const VocabHub: React.FC = () => {
   // Check if current group is unlocked
   const isModuleUnlocked = (groupNum: number, lang: string = selectedLanguage): boolean => {
     if (groupNum === 99) return true;
-    const unlockedList = unlockedModulesMap[lang] || [1];
-    return unlockedList.includes(groupNum);
+    const isEnglish = lang.toLowerCase() === 'english';
+    const isModule1 = groupNum === 1;
+
+    // English Module 1 is FREE for all users
+    if (isEnglish && isModule1) return true;
+
+    // If language is not unlocked for this user, modules are locked
+    if (!isLanguageUnlocked(lang)) return false;
+
+    // Check modules unlocked according to active plan:
+    const plan = getLanguagePlan(lang);
+    if (plan === 'yearly') {
+      // Yearly plan unlocks all modules (1 to 10)
+      return true;
+    }
+    if (plan === 'monthly') {
+      // Monthly plan unlocks Modules 1 to 5
+      return groupNum <= 5;
+    }
+
+    return false;
+  };
+
+  const handleLanguageChange = (newLang: string) => {
+    setSelectedLanguage(newLang);
+    setSelectedGroup(1);
+  };
+
+  const handleGroupChange = (newGroup: number) => {
+    setSelectedGroup(newGroup);
   };
 
   const unlockNextModule = (lang: string, currentGroupNum: number) => {
@@ -220,7 +301,9 @@ export const VocabHub: React.FC = () => {
 
     setLoading(true);
     try {
-      const headers = { Authorization: `Bearer ${token}` };
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
       const url = `${API_BASE_URL}/api/vocab/groups/${selectedGroup}/words?language=${selectedLanguage}`;
       const res = await fetch(url, { headers });
 
@@ -231,6 +314,9 @@ export const VocabHub: React.FC = () => {
           ...prev,
           [cacheKey]: data,
         }));
+      } else if (res.status === 403) {
+        setWords([]);
+        setIsPaymentModalOpen(true);
       }
     } catch (err) {
       console.error('Error fetching vocabulary:', err);
@@ -238,6 +324,7 @@ export const VocabHub: React.FC = () => {
       setLoading(false);
     }
   };
+
 
   const handleUpdateStatus = async (wordId: string, status: 'learning' | 'mastered' | 'not_started') => {
     const backendStatus = status === 'not_started' ? 'learning' : status;
@@ -598,68 +685,77 @@ export const VocabHub: React.FC = () => {
       {/* Header Branding */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '20px' }}>
         <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', borderRadius: '99px', background: 'rgba(129, 140, 248, 0.1)', border: '1px solid rgba(129, 140, 248, 0.3)', color: 'var(--accent-primary)', fontSize: '0.8rem', fontWeight: 700, marginBottom: '12px' }}>
-            <Sparkles size={14} />
-            <span>शब्दज्ञानम | SHABDAJÑĀNAM SANSKRIT & MULTILINGUAL STUDIO</span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '99px', background: 'rgba(217, 119, 6, 0.08)', border: '1px solid rgba(217, 119, 6, 0.25)', color: '#b45309', fontSize: '0.78rem', fontWeight: 700, marginBottom: '10px' }}>
+            <BookOpen size={14} />
+            <span>GRE HIGH-FREQUENCY VOCABULARY</span>
           </div>
-          <h1 style={{ fontSize: '2.4rem', fontWeight: 800 }}>शब्दज्ञानम Vocabulary & Vocal Studio</h1>
-          <p style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>
-            Master 30-word vocabulary batches, vocal speech synthesis, and sentence tests in Sanskrit, Hindi, and global languages.
+          <h1 style={{ fontSize: '2.2rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
+            GRE Vocabulary Studio
+          </h1>
+          <p style={{ color: '#64748b', marginTop: '4px', fontSize: '0.98rem', maxWidth: '640px' }}>
+            Master high-yield GRE word groups, definitions, audio pronunciations, and contextual mastery drills.
           </p>
         </div>
 
         {/* Controls: Language & 30-Word Batch Selectors */}
-        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
           {/* Language Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', borderRadius: 'var(--radius-md)', background: 'var(--bg-glass)', border: '1px solid var(--border-color)', opacity: isTestingActive ? 0.6 : 1 }}>
-            <Globe size={18} color="var(--accent-primary)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 14px', borderRadius: '10px', background: '#ffffff', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)', opacity: isTestingActive ? 0.6 : 1 }}>
+            <Globe size={16} color="#d97706" />
             <select
               disabled={isTestingActive}
               value={selectedLanguage}
-              onChange={(e) => setSelectedLanguage(e.target.value)}
+              onChange={(e) => handleLanguageChange(e.target.value)}
               title={isTestingActive ? 'Finish or End your current test before switching languages' : 'Select Language'}
-              style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 600, outline: 'none', cursor: isTestingActive ? 'not-allowed' : 'pointer' }}
+              style={{ background: 'transparent', border: 'none', color: '#0f172a', fontSize: '0.9rem', fontWeight: 600, outline: 'none', cursor: isTestingActive ? 'not-allowed' : 'pointer' }}
             >
-              {LANGUAGE_MAP.map((lang) => (
-                <option key={lang.code} value={lang.code} style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                  {lang.label}
-                </option>
-              ))}
+              {LANGUAGE_MAP.map((lang) => {
+                const unlocked = isLanguageUnlocked(lang.code);
+                const plan = getLanguagePlan(lang.code);
+                return (
+                  <option key={lang.code} value={lang.code} style={{ background: '#ffffff', color: '#0f172a' }}>
+                    {lang.label} {unlocked ? (plan === 'yearly' ? '✓ (Yearly)' : plan === 'monthly' ? '✓ (Monthly)' : '✓ Unlocked') : '🔒 (Locked)'}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
           {/* 30-Word Batch Selector */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 16px', borderRadius: 'var(--radius-md)', background: 'var(--bg-glass)', border: '1px solid var(--border-color)', opacity: isTestingActive ? 0.6 : 1 }}>
-            <BookOpen size={18} color="var(--accent-secondary)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 14px', borderRadius: '10px', background: '#ffffff', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)', opacity: isTestingActive ? 0.6 : 1 }}>
+            <BookOpen size={16} color="#0f172a" />
             <select
               disabled={isTestingActive}
               value={selectedGroup}
-              onChange={(e) => setSelectedGroup(Number(e.target.value))}
+              onChange={(e) => handleGroupChange(Number(e.target.value))}
               title={isTestingActive ? 'Finish or End your current test before switching modules' : 'Select Module'}
-              style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: '0.95rem', fontWeight: 600, outline: 'none', cursor: isTestingActive ? 'not-allowed' : 'pointer' }}
+              style={{ background: 'transparent', border: 'none', color: '#0f172a', fontSize: '0.9rem', fontWeight: 600, outline: 'none', cursor: isTestingActive ? 'not-allowed' : 'pointer' }}
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((gNum) => {
                 const unlocked = isModuleUnlocked(gNum);
+                const isFree = selectedLanguage === 'english' && gNum === 1;
+                const langPlan = getLanguagePlan(selectedLanguage);
                 return (
-                  <option key={gNum} value={gNum} style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
-                    Batch {gNum}: Module {gNum} (30 Words) {unlocked ? '✓ Unlocked' : '🔒 Locked'}
+                  <option key={gNum} value={gNum} style={{ background: '#ffffff', color: '#0f172a' }}>
+                    Group {gNum} (30 Words) {isFree ? 'FREE ✓' : unlocked ? '✓ Unlocked' : langPlan === 'monthly' ? '🔒 Locked (Yearly)' : '🔒 Locked'}
                   </option>
                 );
               })}
-              <option value={99} style={{ background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}>
+              <option value={99} style={{ background: '#ffffff', color: '#0f172a' }}>
                 ⭐ Custom Deck (Imported)
               </option>
             </select>
           </div>
+
         </div>
       </div>
 
       {/* Active Testing Banner Notice */}
       {isTestingActive && (
-        <div style={{ padding: '10px 20px', borderRadius: 'var(--radius-md)', background: 'rgba(234, 179, 8, 0.12)', border: '1px solid rgba(234, 179, 8, 0.3)', color: 'var(--accent-warning)', fontSize: '0.9rem', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ padding: '10px 18px', borderRadius: '10px', background: 'rgba(217, 119, 6, 0.08)', border: '1px solid rgba(217, 119, 6, 0.3)', color: '#b45309', fontSize: '0.88rem', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span>⚠️ Test in Progress! Language switching is disabled until you submit or end your test.</span>
-          <button onClick={handleEndTest} className="btn" style={{ padding: '4px 12px', fontSize: '0.8rem', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid var(--accent-error)', color: 'var(--accent-error)' }}>
-            End Test & Submit Now
+          <button onClick={handleEndTest} className="btn" style={{ padding: '4px 12px', fontSize: '0.8rem', background: '#ffffff', border: '1px solid #e2e8f0', color: '#dc2626' }}>
+            End Test & Submit
           </button>
         </div>
       )}
@@ -668,25 +764,24 @@ export const VocabHub: React.FC = () => {
       {failureNotice && (
         <div
           style={{
-            padding: '16px 20px',
-            borderRadius: 'var(--radius-md)',
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '2px solid var(--accent-error)',
-            color: 'var(--text-primary)',
+            padding: '14px 18px',
+            borderRadius: '12px',
+            background: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.3)',
+            color: '#0f172a',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '16px',
-            boxShadow: '0 8px 24px rgba(239, 68, 68, 0.25)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <AlertTriangle size={24} color="var(--accent-error)" />
+            <AlertTriangle size={22} color="#dc2626" />
             <div>
-              <h4 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--accent-error)' }}>
-                Test Failed — 3D Flashcard Tiles Reset!
+              <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#dc2626' }}>
+                Test Incomplete — Flashcards Reset
               </h4>
-              <p style={{ fontSize: '0.9rem', color: 'var(--text-primary)', marginTop: '2px' }}>
+              <p style={{ fontSize: '0.88rem', color: '#475569', marginTop: '2px' }}>
                 {failureNotice}
               </p>
             </div>
@@ -697,40 +792,79 @@ export const VocabHub: React.FC = () => {
               setFailureNotice(null);
             }}
             className="btn btn-primary"
-            style={{ padding: '8px 18px', fontSize: '0.85rem', whiteSpace: 'nowrap' }}
+            style={{ padding: '6px 14px', fontSize: '0.82rem', whiteSpace: 'nowrap' }}
           >
-            Re-Study 3D Tiles Now
+            Review Flashcards
           </button>
         </div>
       )}
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '12px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px', overflowX: 'auto' }}>
+      <div style={{ display: 'flex', gap: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', overflowX: 'auto' }}>
         <button
           onClick={() => !isTestingActive && setActiveTab('flashcards')}
           disabled={isTestingActive}
-          className={`btn ${activeTab === 'flashcards' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ padding: '10px 20px', fontSize: '0.9rem', opacity: isTestingActive ? 0.5 : 1, cursor: isTestingActive ? 'not-allowed' : 'pointer' }}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '10px',
+            fontSize: '0.88rem',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            cursor: isTestingActive ? 'not-allowed' : 'pointer',
+            background: activeTab === 'flashcards' ? '#0f172a' : '#ffffff',
+            color: activeTab === 'flashcards' ? '#ffffff' : '#64748b',
+            border: activeTab === 'flashcards' ? '1px solid #0f172a' : '1px solid #e2e8f0',
+            boxShadow: activeTab === 'flashcards' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : '0 1px 2px rgba(0,0,0,0.03)',
+            transition: 'all 0.15s ease'
+          }}
         >
-          <Brain size={16} />
-          <span>3D Tiles Batch ({studiedCount}/{words.length || 30})</span>
+          <Brain size={16} style={{ color: activeTab === 'flashcards' ? '#d97706' : '#94a3b8' }} />
+          <span>Flashcards ({studiedCount}/{words.length || 30})</span>
         </button>
         <button
           onClick={() => !isTestingActive && setActiveTab('list')}
           disabled={isTestingActive}
-          className={`btn ${activeTab === 'list' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ padding: '10px 20px', fontSize: '0.9rem', opacity: isTestingActive ? 0.5 : 1, cursor: isTestingActive ? 'not-allowed' : 'pointer' }}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '10px',
+            fontSize: '0.88rem',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            cursor: isTestingActive ? 'not-allowed' : 'pointer',
+            background: activeTab === 'list' ? '#0f172a' : '#ffffff',
+            color: activeTab === 'list' ? '#ffffff' : '#64748b',
+            border: activeTab === 'list' ? '1px solid #0f172a' : '1px solid #e2e8f0',
+            boxShadow: activeTab === 'list' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : '0 1px 2px rgba(0,0,0,0.03)',
+            transition: 'all 0.15s ease'
+          }}
         >
           <List size={16} />
-          <span>Batch Word Vault</span>
+          <span>Word Vault</span>
         </button>
         <button
           onClick={() => setActiveTab('sentence_test')}
-          className={`btn ${activeTab === 'sentence_test' ? 'btn-primary' : 'btn-secondary'}`}
-          style={{ padding: '10px 20px', fontSize: '0.9rem' }}
+          style={{
+            padding: '8px 16px',
+            borderRadius: '10px',
+            fontSize: '0.88rem',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            cursor: 'pointer',
+            background: activeTab === 'sentence_test' ? '#0f172a' : '#ffffff',
+            color: activeTab === 'sentence_test' ? '#ffffff' : '#64748b',
+            border: activeTab === 'sentence_test' ? '1px solid #0f172a' : '1px solid #e2e8f0',
+            boxShadow: activeTab === 'sentence_test' ? '0 1px 3px rgba(15, 23, 42, 0.08)' : '0 1px 2px rgba(0,0,0,0.03)',
+            transition: 'all 0.15s ease'
+          }}
         >
           <CheckCircle2 size={16} />
-          <span>30-Word Sentence Test {isAllTilesLearned ? '' : '🔒'}</span>
+          <span>Sentence Test {isAllTilesLearned ? '' : '🔒'}</span>
         </button>
       </div>
 
@@ -741,51 +875,81 @@ export const VocabHub: React.FC = () => {
           style={{
             textAlign: 'center',
             padding: '60px 32px',
-            borderColor: 'rgba(239, 68, 68, 0.4)',
-            background: 'rgba(239, 68, 68, 0.05)',
+            borderColor: 'rgba(99, 102, 241, 0.4)',
+            background: 'rgba(99, 102, 241, 0.05)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             gap: '20px',
           }}
         >
-          <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(239, 68, 68, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-error)' }}>
+          <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(99, 102, 241, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366f1' }}>
             <Lock size={32} />
           </div>
           <div>
             <h3 style={{ fontSize: '1.8rem', fontWeight: 800, marginBottom: '8px' }}>
-              Module {selectedGroup} is Currently Locked!
+              {!isLanguageUnlocked(selectedLanguage)
+                ? `${activeLang.label} is Currently Locked!`
+                : `Module ${selectedGroup} is Locked on the Monthly Plan!`}
             </h3>
-            <p style={{ color: 'var(--text-secondary)', maxWidth: '500px', margin: '0 auto' }}>
-              To unlock Module {selectedGroup} in {activeLang.label}, complete and pass the <strong>Sentence Test</strong> (15+ correct answers) for Module {selectedGroup - 1}.
+            <p style={{ color: 'var(--text-secondary)', maxWidth: '540px', margin: '0 auto', lineHeight: 1.5 }}>
+              {!isLanguageUnlocked(selectedLanguage)
+                ? `Learning ${activeLang.label} requires unlocking this language. Choose a Monthly Plan (₹499/mo, Modules 1–5) or Yearly Plan (₹2944/yr, All Modules 1–10).`
+                : `Your Monthly Plan unlocks Modules 1–5 for ${activeLang.label}. Upgrade to the Yearly Plan (₹2944/yr) to unlock all Modules 6 to 10 and advanced sentence tests.`}
             </p>
           </div>
-          <button
-            onClick={() => {
-              setSelectedGroup(selectedGroup - 1);
-              setActiveTab('sentence_test');
-            }}
-            className="btn btn-primary"
-            style={{ padding: '14px 28px' }}
-          >
-            <span>Start Module {selectedGroup - 1} Test</span>
-            <ArrowRight size={18} />
-          </button>
+
+          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', justifyContent: 'center' }}>
+            <button
+              onClick={() => setIsPaymentModalOpen(true)}
+              className="btn btn-primary"
+              style={{
+                padding: '12px 28px',
+                fontSize: '0.95rem',
+                fontWeight: 700,
+                background: '#0f172a',
+                color: '#ffffff',
+                border: '1px solid rgba(15, 23, 42, 0.1)',
+                boxShadow: '0 2px 8px rgba(15, 23, 42, 0.1)',
+              }}
+            >
+              <Sparkles size={16} />
+              <span>
+                {!isLanguageUnlocked(selectedLanguage)
+                  ? `Unlock ${activeLang.label} Plan (₹499/mo or ₹2944/yr)`
+                  : `Upgrade to Yearly Plan (Unlock All Modules)`}
+              </span>
+            </button>
+            {selectedLanguage === 'english' && selectedGroup > 1 && (
+              <button
+                onClick={() => {
+                  setSelectedGroup(selectedGroup - 1);
+                  setActiveTab('sentence_test');
+                }}
+                className="btn btn-secondary"
+                style={{ padding: '12px 22px' }}
+              >
+                <span>Start Group {selectedGroup - 1} Test</span>
+                <ArrowRight size={16} />
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      {/* 3D Flashcards Tile View */}
+
+      {/* Flashcards View */}
       {unlockedCurrentModule && activeTab === 'flashcards' && (
         <div>
           {loading ? (
-            <Loader message={`Loading Module ${selectedGroup} (${activeLang.label})...`} />
+            <Loader message={`Loading Group ${selectedGroup}...`} />
           ) : (
             <div>
               {/* Progress Bar Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', padding: '16px 20px', borderRadius: 'var(--radius-md)', background: 'var(--bg-glass)', border: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', padding: '14px 20px', borderRadius: '12px', background: '#ffffff', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)' }}>
                 <div>
-                  <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>Module {selectedGroup} Study Progress:</span>
-                  <span style={{ marginLeft: '8px', color: 'var(--accent-primary)', fontWeight: 800 }}>{studiedCount} / {words.length} Tiles Learned</span>
+                  <span style={{ fontSize: '0.88rem', fontWeight: 600, color: '#64748b' }}>Group {selectedGroup} Study Progress:</span>
+                  <span style={{ marginLeft: '8px', color: '#d97706', fontWeight: 800 }}>{studiedCount} / {words.length} Words Learned</span>
                 </div>
                 {!isAllTilesLearned && (
                   <button onClick={handleMarkAllTilesLearned} className="btn btn-secondary" style={{ padding: '6px 14px', fontSize: '0.8rem' }}>
@@ -844,24 +1008,27 @@ export const VocabHub: React.FC = () => {
                           style={
                             isMastered
                               ? {
-                                  background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.22) 0%, rgba(5, 150, 105, 0.12) 100%)',
-                                  borderColor: '#10b981',
-                                  boxShadow: '0 4px 20px rgba(16, 185, 129, 0.25)',
+                                  background: '#f0fdf4',
+                                  borderColor: '#86efac',
+                                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.1)',
                                 }
-                              : {}
+                              : {
+                                  background: '#ffffff',
+                                  borderColor: '#e2e8f0',
+                                  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+                                }
                           }
                         >
                           <div style={{ position: 'absolute', top: '14px', right: '14px', display: 'flex', gap: '8px', alignItems: 'center' }}>
                             {isMastered && (
                               <span
                                 style={{
-                                  padding: '4px 10px',
+                                  padding: '3px 8px',
                                   borderRadius: '99px',
-                                  background: '#10b981',
+                                  background: '#059669',
                                   color: '#ffffff',
-                                  fontSize: '0.75rem',
-                                  fontWeight: 800,
-                                  boxShadow: '0 0 12px rgba(16, 185, 129, 0.5)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
                                 }}
                               >
                                 MASTERED ✓
@@ -873,36 +1040,36 @@ export const VocabHub: React.FC = () => {
                                 speakText(w.word);
                               }}
                               className="no-flip btn-secondary"
-                              style={{ width: '36px', height: '36px', borderRadius: '50%', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                              style={{ width: '34px', height: '34px', borderRadius: '50%', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                               title="Hear Vocal Pronunciation"
                             >
-                              <Volume2 size={16} />
+                              <Volume2 size={15} />
                             </button>
                           </div>
 
-                          <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '2px', color: isMastered ? '#34d399' : 'var(--accent-primary)', fontWeight: 700, marginBottom: '6px' }}>
+                          <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '1.5px', color: isMastered ? '#059669' : '#d97706', fontWeight: 700, marginBottom: '6px' }}>
                             {w.partOfSpeech}
                           </span>
-                          <h3 style={{ fontSize: '2.2rem', fontWeight: 800, marginBottom: '8px', color: isMastered ? '#ffffff' : 'inherit' }}>{w.word}</h3>
+                          <h3 style={{ fontSize: '2.1rem', fontWeight: 800, marginBottom: '6px', color: '#0f172a' }}>{w.word}</h3>
 
-                          {/* English & Hindi Pronunciation Badges */}
+                          {/* Pronunciation Badges */}
                           {showPronunciation && (
-                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center', margin: '6px 0 10px' }}>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center', margin: '4px 0 8px' }}>
                               {engPron && (
-                                <span style={{ padding: '3px 8px', borderRadius: '6px', background: 'rgba(99, 102, 241, 0.15)', border: '1px solid rgba(129, 140, 248, 0.3)', color: 'var(--accent-primary)', fontSize: '0.78rem', fontWeight: 600 }}>
-                                  🗣️ Eng: {engPron}
+                                <span style={{ padding: '2px 8px', borderRadius: '6px', background: 'rgba(217, 119, 6, 0.08)', border: '1px solid rgba(217, 119, 6, 0.2)', color: '#b45309', fontSize: '0.75rem', fontWeight: 600 }}>
+                                  Eng: {engPron}
                                 </span>
                               )}
                               {hinPron && (
-                                <span style={{ padding: '3px 8px', borderRadius: '6px', background: 'rgba(236, 72, 153, 0.15)', border: '1px solid rgba(244, 114, 182, 0.3)', color: 'var(--accent-secondary)', fontSize: '0.78rem', fontWeight: 600 }}>
-                                  🇮🇳 हिं: {hinPron}
+                                <span style={{ padding: '2px 8px', borderRadius: '6px', background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#475569', fontSize: '0.75rem', fontWeight: 600 }}>
+                                  हिं: {hinPron}
                                 </span>
                               )}
                             </div>
                           )}
 
-                          <p style={{ fontSize: '0.85rem', color: isMastered ? '#a7f3d0' : 'var(--text-muted)' }}>
-                            {isMastered ? '✓ Mastered Tile (Click to flip)' : 'Click tile to reveal definitions'}
+                          <p style={{ fontSize: '0.82rem', color: isMastered ? '#059669' : '#64748b' }}>
+                            {isMastered ? '✓ Mastered (Click to flip)' : 'Click card to reveal definition'}
                           </p>
                         </div>
 
@@ -912,25 +1079,29 @@ export const VocabHub: React.FC = () => {
                           style={
                             isMastered
                               ? {
-                                  background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.32) 0%, rgba(6, 95, 70, 0.22) 100%)',
-                                  borderColor: '#10b981',
-                                  boxShadow: '0 8px 32px rgba(16, 185, 129, 0.35)',
+                                  background: '#f0fdf4',
+                                  borderColor: '#86efac',
+                                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.1)',
                                 }
-                              : {}
+                              : {
+                                  background: '#f8fafc',
+                                  borderColor: '#e2e8f0',
+                                  boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
+                                }
                           }
                         >
-                          <h4 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '8px', color: isMastered ? '#6ee7b7' : 'var(--accent-primary)' }}>
+                          <h4 style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: '6px', color: isMastered ? '#059669' : '#0f172a' }}>
                             {w.word}
                           </h4>
 
-                          {/* Dual English & Hindi Meanings */}
-                          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px', textAlign: 'left' }}>
-                            <p style={{ fontSize: '0.9rem', lineHeight: 1.3, color: 'var(--text-primary)' }}>
-                              <strong style={{ color: 'var(--accent-primary)' }}>🇬🇧 English:</strong> {engDef}
+                          {/* Meanings */}
+                          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px', textAlign: 'left' }}>
+                            <p style={{ fontSize: '0.88rem', lineHeight: 1.4, color: '#0f172a' }}>
+                              <strong style={{ color: '#d97706' }}>Definition:</strong> {engDef}
                             </p>
                             {hinDef && (
-                              <p style={{ fontSize: '0.9rem', lineHeight: 1.3, color: '#f472b6' }}>
-                                <strong style={{ color: '#ec4899' }}>🇮🇳 हिंदी अर्थ:</strong> {hinDef}
+                              <p style={{ fontSize: '0.85rem', lineHeight: 1.4, color: '#475569' }}>
+                                <strong style={{ color: '#64748b' }}>हिन्दी:</strong> {hinDef}
                               </p>
                             )}
                           </div>
@@ -1410,6 +1581,15 @@ export const VocabHub: React.FC = () => {
           )}
         </div>
       )}
+      {/* Razorpay Subscription Modal */}
+      <RazorpayModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        mode="vocab"
+        initialLanguage={selectedLanguage}
+        onSuccess={() => fetchWords(true)}
+      />
     </div>
   );
 };
+

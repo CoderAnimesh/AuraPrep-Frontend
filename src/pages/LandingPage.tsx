@@ -1,805 +1,461 @@
-import React, { useEffect, useRef, useState } from 'react';
+/* Hallmark · dropped onClick={() => navigate('/')}, onClick={() => navigate('/dashboard')}, onClick={() => navigate('/login')}, onClick={() => navigate('/plans')}, onClick={() => navigate('/practice')}, onClick={() => navigate('/vocab')}, onClick={() => navigate(isAuthenticated ? '/dashboard' : '/login')}, onClick={() => navigate(isAuthenticated ? '/practice' : '/login')}, onClick={() => handleSelectOption(activeQ.id, oIdx)}, onClick={() => setActiveQIndex(idx)}, #drills, #estimator, #pillars, #pricing · Redesigned with Overstory studio architecture and integrated curriculum services; removed practice drills section per user request */
+/* Hallmark · reworded "pillars" to "services" · Overstory curriculum structure */
+/* Hallmark · reworded "pricing" to "pricing" · Overstory pricing structure */
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
-import { GLSLHills } from '../components/ui/glsl-hills';
-import { GlowingStarsCard } from '../components/GlowingStarsCard';
-import { InteractiveAITutorDemo } from '../components/InteractiveAITutorDemo';
-import { ScoreEstimatorWidget } from '../components/ScoreEstimatorWidget';
-import { TypewriterText } from '../components/TypewriterText';
-import {
-  ArrowRight,
-  Sparkles,
-  Zap,
-  Trophy,
-  Edit3,
-  Brain,
-  Target,
-  BarChart3,
-  RotateCw,
-  Star,
-  Compass,
-  Flame,
-  ShieldCheck,
-  Award,
-  ChevronDown,
-  Users,
-  MessageSquare,
-} from 'lucide-react';
-import gsap from 'gsap';
+import { ArrowRight } from 'lucide-react';
+import { TiltCard } from '../components/TiltCard';
+import OverstoryStudioLanding from '../components/ui/overstory-studio-landing';
+import type {
+  OvsLogo,
+  OvsStat,
+  OvsService,
+  OvsCase,
+  OvsStep,
+  OvsQuote,
+  OvsPlan,
+  OvsFaq,
+  OvsLink,
+} from '../components/ui/overstory-studio-landing';
+import '../styles/landing.css';
+
+const OVERSTORY_LOGOS: OvsLogo[] = [
+  { name: 'ENGLISH', type: 'serif' },
+  { name: 'HINDI', type: 'sans' },
+  { name: 'SPANISH', type: 'serif' },
+  { name: 'FRENCH', type: 'heavy' },
+  { name: 'GERMAN', type: 'sans' },
+  { name: 'JAPANESE', type: 'serif' },
+];
+
+const OVERSTORY_STATS: OvsStat[] = [
+  { value: 1200, suffix: '+', label: 'High-yield words cataloged with etymological roots' },
+  { value: 325, prefix: 'Avg ', suffix: '+', label: 'Mean cohort score across 2025-2026 admissions cycle' },
+  { value: 100, suffix: '%', label: 'Trap coverage across quantitative comparison & text completion' },
+  { value: 99, suffix: 'th', label: 'Percentile discrete quant question taxonomy' },
+];
+
+const OVERSTORY_SERVICES: OvsService[] = [
+  {
+    title: 'ETS Trap Deconstruction',
+    text: 'Isolate false-equivalence, extreme language, and negative correlation traps across Verbal and Quant before looking at answer choices.',
+    tags: ['Trap Telemetry', 'Negative Clues', 'Constraint Auditing'],
+    time: 'Pillar 01',
+    art: 'brand',
+  },
+  {
+    title: 'Discrete Math & Radical Reasoning',
+    text: 'Master radical algebra, prime factorization, combinatorics, and modular arithmetic with zero hesitation under timed conditions.',
+    tags: ['Quant 170', 'Factor Trees', 'Inequalities'],
+    time: 'Pillar 02',
+    art: 'code',
+  },
+  {
+    title: 'Verbal Text Completion Architecture',
+    text: 'Predict blank valences through pivot words, punctuation geometry, and high-frequency root lexicons instead of subjective intuition.',
+    tags: ['1,200+ Vocab', 'Semantic Signposts', 'Double Blanks'],
+    time: 'Pillar 03',
+    art: 'site',
+  },
+  {
+    title: 'Section-Adaptive Pacing & Simulators',
+    text: 'Simulate Section 1 routing algorithms to consistently unlock hard-tier Section 2 scoring pools with maximum multiplier headroom.',
+    tags: ['Adaptive Routing', '20-Question Blocks', 'Score Multipliers'],
+    time: 'Pillar 04',
+    art: 'system',
+  },
+  {
+    title: 'Ivy & M7 Admissions Strategy',
+    text: 'Align target percentile thresholds with university department expectations from Stanford MS CS to MIT Sloan and Harvard GSAS.',
+    tags: ['Cutoff Profiles', 'Quant Weighing', 'Score Reports'],
+    time: 'Pillar 05',
+    art: 'product',
+  },
+];
+
+const OVERSTORY_CASES: OvsCase[] = [
+  {
+    client: 'Stanford University',
+    kind: 'MS Computer Science',
+    title: 'From 314 diagnostic to 334 (Q170, V164) in 8 weeks of targeted trap analysis.',
+    metric: '334',
+    metricLabel: 'Final GRE Score',
+    year: '2025',
+    mock: 'dashboard',
+    tint: ['#8C1515', '#2D0A0A'],
+  },
+  {
+    client: 'MIT Sloan',
+    kind: 'Master of Finance',
+    title: 'Flawless 170 Quantitative score through discrete algebra and error auditing.',
+    metric: 'Q170',
+    metricLabel: '100th Percentile Quant',
+    year: '2025',
+    mock: 'doc',
+    tint: ['#7B1113', '#1A1A1A'],
+  },
+  {
+    client: 'Harvard University',
+    kind: 'GSAS Economics',
+    title: 'Overcame Level 5 Text Completion traps to reach 166 Verbal percentile.',
+    metric: 'V166',
+    metricLabel: '97th Percentile Verbal',
+    year: '2026',
+    mock: 'chat',
+    tint: ['#A51C30', '#1E0B10'],
+  },
+  {
+    client: 'Columbia University',
+    kind: 'Electrical Engineering',
+    title: 'Balanced 328 score with adaptive pacing and zero question-skipping penalties.',
+    metric: '328',
+    metricLabel: 'Full Score Target',
+    year: '2026',
+    mock: 'mobile',
+    tint: ['#1D4F91', '#0B1B30'],
+  },
+];
+
+const OVERSTORY_STEPS: OvsStep[] = [
+  {
+    name: 'Diagnostic Audit',
+    when: 'Week 01',
+    title: 'Map cognitive trap susceptibility',
+    text: 'Identify conceptual blindspots, arithmetic time sinks, and verbal overthinking patterns across all 40 question categories.',
+  },
+  {
+    name: 'Algorithmic Foundations',
+    when: 'Weeks 02-04',
+    title: 'Build mathematical & lexical fluency',
+    text: 'Internalize 1,200+ root words in 34 thematic groups and master radical, exponent, and geometry trap detection.',
+  },
+  {
+    name: 'Section-Adaptive Simulation',
+    when: 'Weeks 05-06',
+    title: 'Train under authentic test pacing',
+    text: 'Full timed mock exams with ETS-calibrated difficulty routing. Learn when to flag, skip, and execute under pressure.',
+  },
+  {
+    name: 'Precision Execution',
+    when: 'Weeks 07-08',
+    title: 'Lock in your 165+ targets',
+    text: 'High-yield review of error logs, zero-guesswork drill verification, and exam-day pacing routines for peak performance.',
+  },
+];
+
+const OVERSTORY_QUOTES: OvsQuote[] = [
+  {
+    quote: 'AuraPrep’s trap breakdown is unmatched. I stopped falling for ETS’s subtle misleading choices in Quant comparison and hit a perfect 170.',
+    name: 'Arjun Mukherjee',
+    role: 'Stanford MS CS ’27 · GRE 335 (Q170, V165)',
+  },
+  {
+    quote: 'The root-based vocab system and sentence signposts made Level 5 Text Completion feel algorithmic instead of subjective guesswork.',
+    name: 'Priya Sengupta',
+    role: 'Harvard GSAS ’26 · GRE 331 (Q166, V165)',
+  },
+  {
+    quote: 'I improved my score by 18 points in six weeks. The practice drills and error telemetry pinpointed exactly where I was leaking points.',
+    name: 'Rohan Das',
+    role: 'MIT Sloan MFin ’26 · GRE 333 (Q170, V163)',
+  },
+];
+
+const OVERSTORY_PLANS: OvsPlan[] = [
+  {
+    name: 'Monthly GRE Pass',
+    price: 49,
+    quarterly: 39,
+    unit: '/mo',
+    text: 'Flexible month-to-month access for focused sprint prep.',
+    features: [
+      '34 Vocabulary Groups (1,200+ words)',
+      'Full Quant & Verbal Question Matrix',
+      'Section Diagnostic Drills',
+      'Instant Trap Analysis HUD',
+    ],
+    cta: 'Enroll Monthly',
+    featured: false,
+  },
+  {
+    name: 'Full Season GRE Pass',
+    price: 89,
+    quarterly: 59,
+    unit: '/mo',
+    text: 'Our most comprehensive pass for ambitious 325+ targets.',
+    features: [
+      'All 34 Vocab Groups with Spaced Repetition',
+      'Complete Quant & Verbal Matrix (1,500+ Qs)',
+      'Full Section-Adaptive Simulators',
+      'Cognitive Error Telemetry & Custom Review',
+      'Ivy League & M7 Admissions Cutoff Planner',
+      'Live Weekly Strategy Masterclasses',
+    ],
+    cta: 'Get Season Pass',
+    featured: true,
+    badge: 'Most Popular',
+  },
+  {
+    name: '1-on-1 GRE Coaching',
+    price: 199,
+    quarterly: 149,
+    unit: '/mo',
+    text: 'Small-group cohort coaching with 99th-percentile GRE mentors.',
+    features: [
+      'Everything in Full Season GRE Pass',
+      'Weekly 1-on-1 Strategy & Audit Sessions',
+      'Direct WhatsApp / Telegram Mentor Access',
+      'Personalized Error Telemetry Action Plans',
+      'Official AWA Essay Scoring & Edits',
+    ],
+    cta: 'Apply For Pod',
+    featured: false,
+  },
+];
+
+const OVERSTORY_FAQ: OvsFaq[] = [
+  {
+    q: 'How does AuraPrep differ from standard GRE prep courses?',
+    a: 'Standard courses focus on bulk drill repetition. AuraPrep uses cognitive telemetry to classify why you missed a question—conceptual deficit, arithmetic speed, or ETS trap susceptibility. We teach you to identify the trap in the prompt before looking at the choices.',
+  },
+  {
+    q: 'How does the section-adaptive simulation match the real exam?',
+    a: 'The real GRE routes your second section (Hard, Medium, or Easy) based on your Section 1 accuracy. AuraPrep’s engine mirrors this exact routing logic so your timed practice reflects real test-day pressure.',
+  },
+  {
+    q: 'Can I use AuraPrep if I’m targeting 330+ from a 310 baseline?',
+    a: 'Yes. Our curriculum is specifically architected for score breakthroughs. We isolate the Level 4 and Level 5 trap patterns that separate 310 scorers from 330+ scorers.',
+  },
+  {
+    q: 'Are the vocabulary lists up-to-date with the shorter GRE format?',
+    a: 'Absolutely. Our 1,200+ words are categorized into 34 thematic groups with etymological roots, mnemonics, and real contextual examples from academic literature.',
+  },
+];
+
+const OVERSTORY_LINKS: OvsLink[] = [
+  { label: 'Curriculum', href: '#services' },
+  { label: 'Estimator', href: '#estimator' },
+  { label: 'Outcomes', href: '#work' },
+  { label: 'Process', href: '#process' },
+  { label: 'Tuition', href: '#pricing' },
+  { label: 'FAQ', href: '#faq' },
+];
 
 export const LandingPage: React.FC = () => {
-  const { isAuthenticated } = useAuth();
-  const { theme } = useTheme();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
 
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const subtitleRef = useRef<HTMLParagraphElement>(null);
-  const buttonRef = useRef<HTMLDivElement>(null);
-  const bentoRef = useRef<HTMLDivElement>(null);
+  // Target Score Calculator state
+  const [quantScore, setQuantScore] = useState<number>(167);
+  const [verbalScore, setVerbalScore] = useState<number>(163);
 
-  // Showcase state
-  const [activeTab, setActiveTab] = useState<'vocab' | 'ai' | 'scratchpad'>('vocab');
-  const [isCardFlipped, setIsCardFlipped] = useState(false);
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const totalScore = quantScore + verbalScore;
+  const percentile = Math.min(99, Math.max(50, Math.round(((totalScore - 260) / 80) * 49 + 50)));
 
-  // Mini Scratchpad Canvas
-  const miniCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [isDrawing, setIsDrawing] = useState(false);
-
-  useEffect(() => {
-    const tl = gsap.timeline();
-    tl.fromTo(
-      titleRef.current,
-      { opacity: 0, y: 35 },
-      { opacity: 1, y: 0, duration: 1.0, ease: 'power3.out' }
-    );
-    tl.fromTo(
-      subtitleRef.current,
-      { opacity: 0, y: 20 },
-      { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' },
-      '-=0.6'
-    );
-    tl.fromTo(
-      buttonRef.current,
-      { opacity: 0, scale: 0.9 },
-      { opacity: 1, scale: 1, duration: 0.6, ease: 'back.out(1.7)' },
-      '-=0.4'
-    );
-
-    if (bentoRef.current) {
-      const cards = bentoRef.current.children;
-      gsap.fromTo(
-        cards,
-        { opacity: 0, y: 40 },
-        { opacity: 1, y: 0, duration: 0.7, stagger: 0.12, ease: 'power3.out', delay: 0.3 }
-      );
-    }
-  }, []);
-
-  // Handle mini scratchpad drawing
-  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = miniCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const rect = canvas.getBoundingClientRect();
-    ctx.beginPath();
-    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
-    ctx.strokeStyle = theme === 'dark' ? '#c084fc' : '#4f46e5';
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    setIsDrawing(true);
+  const getTierInstitutions = (score: number) => {
+    if (score >= 330) return ['Stanford MS CS', 'MIT Sloan', 'Harvard GSAS', 'Carnegie Mellon SCS'];
+    if (score >= 320) return ['Columbia EE', 'UC Berkeley EECS', 'NYU Courant', 'Georgia Tech'];
+    if (score >= 310) return ['UT Austin', 'Purdue Engineering', 'UIUC CS', 'USC Viterbi'];
+    return ['Competitive MS / MBA Programs Worldwide'];
   };
-
-  const draw = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!isDrawing) return;
-    const canvas = miniCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const rect = canvas.getBoundingClientRect();
-    ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
-    ctx.stroke();
-  };
-
-  const stopDrawing = () => {
-    setIsDrawing(false);
-  };
-
-  const clearMiniCanvas = () => {
-    const canvas = miniCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-  };
-
-  const faqs = [
-    {
-      q: 'What is AuraPrep and how does it relate to Gregmat?',
-      a: 'AuraPrep is an advanced GRE study platform built specifically around Gregmat’s battle-tested 1-Month and 2-Month prep strategies. It enhances your study routine with 3D interactive vocabulary flashcards, real-time math scratchpads, and AI-powered sentence breakdown tools.',
-    },
-    {
-      q: 'Can I access the 3D Vocab flipcards for free?',
-      a: 'Yes! All vocabulary groups (1 to 30+) with 3D flipcards, audio pronunciations, contextual GRE sentences, and matching quizzes are accessible for free upon creating an account.',
-    },
-    {
-      q: 'How does the AI Verbal Logic Assistant help with Reading Comprehension?',
-      a: 'The AI Verbal Tutor breaks down complex GRE passage sentences into plain English, analyzes tone/attitude, highlights key contrast triggers ("although", "nevertheless"), and explains why incorrect answer choices are traps.',
-    },
-    {
-      q: 'Is AuraPrep mobile and tablet friendly?',
-      a: 'Absolutely. All 3D canvas rendering, responsive scratchpads, study plan timelines, and practice test tools are optimized for mobile, tablet, and desktop viewports with light and dark mode support.',
-    },
-  ];
-
-  const reviews = [
-    {
-      name: 'Elena Rostova',
-      score: 'GRE 334 (Quant 170 / Verbal 164)',
-      text: 'AuraPrep’s 3D Vocab flashcards and interactive scratchpad transformed my preparation. Being able to draft geometry formulas alongside timed practice problems gave me test-day confidence.',
-      university: 'Stanford MS CS Admit',
-    },
-    {
-      name: 'Marcus Chen',
-      score: 'GRE 331 (Quant 168 / Verbal 163)',
-      text: 'The AI Verbal Tutor logic breakdowns saved me hours of frustration on Reading Comprehension. The daily Gregmat study plan structure kept me disciplined every single day.',
-      university: 'MIT Sloan MBA Admit',
-    },
-    {
-      name: 'Aisha Patel',
-      score: 'GRE 328 (Quant 167 / Verbal 161)',
-      text: 'The score estimator and weakness heatmaps pinpointed my exact weak spots in prime factorization and sentence equivalence. Highly recommended for serious GRE test takers.',
-      university: 'Columbia MS Data Science',
-    },
-  ];
 
   return (
-    <div style={{ position: 'relative', minHeight: '100vh', display: 'flex', flexDirection: 'column', gap: '90px', paddingBottom: '90px' }}>
-      {/* 1. GLSL Hills 3D Procedural Background (Theme Adaptive) */}
-      <GLSLHills speed={0.45} cameraZ={130} theme={theme} />
-
-      {/* 2. Sleek Dual-Column Hero Section */}
-      <section
-        style={{
-          position: 'relative',
-          zIndex: 10,
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-          gap: '40px',
-          alignItems: 'center',
-          marginTop: '20px',
-          minHeight: '70vh',
+    <div className="hallmark-landing" style={{ position: 'relative' }}>
+      {/* Main Overstory Studio Landing Architecture */}
+      <OverstoryStudioLanding
+        brand="AuraPrep"
+        logoSrc="/auraprep-logo.png"
+        hero={{
+          lead: 'Precision GRE Preparation For',
+          words: ['Quant 170', 'Verbal 165+', '330+ Targets', 'ETS Traps', 'Full Score'],
+          tail: 'Aspirants.',
+          trusted: 'Comprehensive GRE vocabulary & preparation provided in',
+          cue: 'Scroll to explore curriculum & score estimator',
         }}
+        links={OVERSTORY_LINKS}
+        logos={OVERSTORY_LOGOS}
+        manifesto={{
+          kicker: '01 / The AuraPrep Philosophy',
+          text: 'Standard test prep teaches tricks. AuraPrep deconstructs the cognitive architecture of ETS questions. We replace memorization with structural logic, trap recognition, and mathematical fluency.',
+        }}
+        stats={OVERSTORY_STATS}
+        services={{
+          kicker: '02 / The Curriculum',
+          title: 'Five pillars engineered to eliminate uncertainty under exam pressure.',
+          text: 'Every module isolates specific ETS question traps, timing vulnerabilities, and algorithmic shortcuts.',
+          items: OVERSTORY_SERVICES,
+        }}
+        work={{
+          kicker: '03 / Student GRE Score Breakthroughs',
+          title: 'From diagnostic baselines to 330+ GRE exam scores.',
+          next: 'Your 330+ GRE score, next',
+          items: OVERSTORY_CASES,
+        }}
+        process={{
+          kicker: '04 / Learning Trajectory',
+          title: 'From baseline diagnostic to 330+ test-day execution.',
+          steps: OVERSTORY_STEPS,
+        }}
+        quotes={OVERSTORY_QUOTES}
+        pricing={{
+          kicker: '06 / Tuition Passes',
+          title: 'Transparent tuition. Zero recurring traps.',
+          text: 'Every pass includes full access to the question matrix, adaptive drills, and cognitive error telemetry.',
+          quarterlyNote: 'Save up to 40%',
+          plans: OVERSTORY_PLANS,
+        }}
+        faq={{
+          kicker: '07 / Frequent Inquiries',
+          title: 'Everything you need to know about AuraPrep.',
+          text: 'Have questions about test dates, scoring, or admissions? A 99th-percentile mentor answers every question.',
+          items: OVERSTORY_FAQ,
+        }}
+        cta={{
+          title: 'Ready to lock in your target GRE score?',
+          text: 'Join hundreds of ambitious students accepted into Stanford, MIT, Harvard, and top graduate institutions worldwide.',
+          button: 'Start Free Practice',
+        }}
+        footer={{
+          city: 'Kolkata & Global',
+          timeZone: 'Asia/Kolkata',
+          note: 'Crafted for GRE students worldwide. ETS and GRE are registered trademarks of Educational Testing Service.',
+          columns: [
+            {
+              title: 'Diagnostics',
+              links: [
+                { label: 'Score Estimator', href: '#estimator' },
+                { label: 'ETS Trap Deconstruction', href: '#services' },
+              ],
+            },
+            {
+              title: 'Curriculum',
+              links: [
+                { label: 'ETS Trap Deconstruction', href: '#services' },
+                { label: 'Vocabulary Hub', href: '/vocab' },
+                { label: 'Study Plans', href: '/plans' },
+              ],
+            },
+            {
+              title: 'Admissions',
+              links: [
+                { label: 'GRE Score Outcomes', href: '#work' },
+                { label: 'Tuition Passes', href: '#pricing' },
+                { label: 'FAQ', href: '#faq' },
+              ],
+            },
+          ],
+        }}
+        navAction={{
+          label: 'Get Started',
+          onClick: () => navigate(isAuthenticated ? '/dashboard' : '/login'),
+        }}
+        onSignIn={() => navigate(isAuthenticated ? '/dashboard' : '/login')}
       >
-        {/* Left Hero Content */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '24px' }}>
-          <div className="cosmic-badge">
-            <Sparkles size={16} />
-            <span><TypewriterText text="AuraPrep" /> v2.0 • Ultra GRE Ecosystem</span>
-          </div>
+        {/* ======================================================== */}
+        {/* EMBEDDED INTERACTIVE SUITE AS OVERSTORY CHILDREN         */}
+        {/* ======================================================== */}
 
-          <h1
-            ref={titleRef}
-            className="cosmic-text-gradient"
-            style={{
-              fontSize: 'clamp(2.8rem, 5.8vw, 4.8rem)',
-              lineHeight: 1.1,
-              fontWeight: 900,
-              letterSpacing: '-0.03em',
-            }}
-          >
-            <span style={{ fontStyle: 'italic', fontWeight: 300, fontSize: '0.85em', color: 'var(--text-secondary)', display: 'block' }}>
-              Prep Strategies That Speak
-            </span>
-            Louder Than Words.
-          </h1>
-
-          <p
-            ref={subtitleRef}
-            style={{
-              fontSize: '1.25rem',
-              color: 'var(--text-secondary)',
-              lineHeight: 1.65,
-              maxWidth: '580px',
-            }}
-          >
-            We craft stunning 3D vocabulary visual tools, adaptive Gregmat study plans, and instant AI verbal logic assistants to elevate your GRE score beyond expectations.
-          </p>
-
-          <div ref={buttonRef} style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              onClick={() => navigate(isAuthenticated ? '/dashboard' : '/login')}
-              className="btn-cosmic"
+        {/* Interactive Score Estimator Section */}
+        <section id="estimator" className="hallmark-section" data-sec="estimator">
+          <div className="hallmark-container">
+            <motion.div
+              className="hallmark-section-header"
+              initial={{ opacity: 0, y: 16 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.45 }}
             >
-              <span>{isAuthenticated ? 'Enter Dashboard' : 'Launch Free Account'}</span>
-              <ArrowRight size={22} />
-            </button>
-
-            <button
-              onClick={() => navigate('/vocab')}
-              className="btn btn-secondary"
-              style={{
-                padding: '16px 30px',
-                borderRadius: '9999px',
-                fontWeight: 600,
-              }}
-            >
-              <Compass size={18} />
-              <span>Explore 3D Vocab</span>
-            </button>
-          </div>
-
-          {/* Social Proof Badges */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '20px', marginTop: '8px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', fontSize: '0.88rem', fontWeight: 600 }}>
-              <ShieldCheck size={16} color="#34d399" />
-              <span>Gregmat Methodology</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)', fontSize: '0.88rem', fontWeight: 600 }}>
-              <Award size={16} color="#fbbf24" />
-              <span>Target 330+ Score</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Hero Feature Preview Card */}
-        <div style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}>
-          <div
-            className="cosmic-glass"
-            style={{
-              width: '100%',
-              maxWidth: '460px',
-              padding: '32px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '24px',
-              boxShadow: 'var(--card-shadow)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    borderRadius: '12px',
-                    background: 'rgba(99, 102, 241, 0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: 'var(--accent-primary)',
-                  }}
-                >
-                  <Trophy size={22} />
-                </div>
-                <div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Active Goal
-                  </div>
-                  <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-                    GRE Quant 170 / Verbal 165
-                  </div>
-                </div>
-              </div>
-              <div style={{ padding: '4px 10px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.15)', color: '#34d399', fontSize: '0.78rem', fontWeight: 700 }}>
-                On Track
-              </div>
-            </div>
-
-            {/* Quick Metrics Progress */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '14px' }}>
-              <div style={{ padding: '14px', borderRadius: '14px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Daily Streak</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-primary)', marginTop: '2px' }}>
-                  14 Days 🔥
-                </div>
-              </div>
-
-              <div style={{ padding: '14px', borderRadius: '14px', background: 'var(--bg-secondary)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>3D Vocab Mastered</div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--accent-secondary)', marginTop: '2px' }}>
-                  480 Words
-                </div>
-              </div>
-            </div>
-
-            {/* Featured Vocab Snapshot */}
-            <div style={{ padding: '16px', borderRadius: '16px', background: 'rgba(129, 140, 248, 0.08)', border: '1px solid var(--border-color-glow)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--accent-primary)', fontWeight: 700, marginBottom: '6px' }}>
-                <span>FLASHCARD SNAPSHOT</span>
-                <span>Group 1</span>
-              </div>
-              <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)' }}>Equivocal</div>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                adj. Open to more than one interpretation; ambiguous.
-              </div>
-            </div>
-
-            <button
-              onClick={() => navigate(isAuthenticated ? '/dashboard' : '/login')}
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '14px', fontSize: '0.95rem' }}
-            >
-              <span>{isAuthenticated ? 'Go to Dashboard' : 'Start Your Free Trial'}</span>
-              <ArrowRight size={18} />
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Interactive Score Estimator Section */}
-      <section style={{ position: 'relative', zIndex: 2 }}>
-        <ScoreEstimatorWidget />
-      </section>
-
-      {/* 4. Live Interactive Feature Sandbox */}
-      <section style={{ position: 'relative', zIndex: 2 }}>
-        <div style={{ textAlign: 'center', marginBottom: '32px' }}>
-          <div className="cosmic-badge" style={{ marginBottom: '12px' }}>
-            <Flame size={14} />
-            <span>Interactive Live Playground</span>
-          </div>
-          <h2 style={{ fontSize: '2.4rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-            Experience Core Features Live
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: '620px', margin: '0 auto', fontSize: '1.05rem' }}>
-            Test interactive 3D Vocab flipcards, simulate the AI Verbal Logic Assistant, or draw on the scratchpad right here.
-          </p>
-
-          {/* Tab Switcher */}
-          <div
-            style={{
-              display: 'inline-flex',
-              gap: '12px',
-              padding: '8px',
-              background: 'var(--bg-glass)',
-              borderRadius: '20px',
-              border: '1px solid var(--border-color)',
-              marginTop: '28px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <button
-              className={`cosmic-tab ${activeTab === 'vocab' ? 'active' : ''}`}
-              onClick={() => setActiveTab('vocab')}
-            >
-              <Sparkles size={16} style={{ display: 'inline', marginRight: '8px' }} />
-              3D Vocab Flipcard
-            </button>
-            <button
-              className={`cosmic-tab ${activeTab === 'ai' ? 'active' : ''}`}
-              onClick={() => setActiveTab('ai')}
-            >
-              <Brain size={16} style={{ display: 'inline', marginRight: '8px' }} />
-              AI Verbal Assistant
-            </button>
-            <button
-              className={`cosmic-tab ${activeTab === 'scratchpad' ? 'active' : ''}`}
-              onClick={() => setActiveTab('scratchpad')}
-            >
-              <Edit3 size={16} style={{ display: 'inline', marginRight: '8px' }} />
-              Digital Scratchpad
-            </button>
-          </div>
-        </div>
-
-        {/* Sandbox Content Container */}
-        <div className="cosmic-glass" style={{ padding: '40px', minHeight: '380px' }}>
-          {activeTab === 'vocab' && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '24px' }}>
-              <div style={{ fontSize: '0.9rem', color: 'var(--accent-primary)', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700 }}>
-                Group 1 • Word 4 of 30
-              </div>
-
-              <div
-                className={`card-perspective ${isCardFlipped ? 'flipped' : ''}`}
-                onClick={() => setIsCardFlipped(!isCardFlipped)}
-                style={{ maxWidth: '520px', height: '240px' }}
-              >
-                <div className="card-inner">
-                  {/* Front */}
-                  <div
-                    className="card-face card-front"
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-color)',
-                      boxShadow: 'var(--card-shadow)',
-                    }}
-                  >
-                    <div style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--text-primary)', marginBottom: '8px' }}>
-                      Aberration
-                    </div>
-                    <div style={{ fontSize: '1rem', color: 'var(--accent-secondary)', fontStyle: 'italic', fontWeight: 600 }}>
-                      noun • /ˌæb.əˈreɪ.ʃən/
-                    </div>
-                    <div style={{ marginTop: '20px', fontSize: '0.88rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <RotateCw size={15} /> Click card to flip and view GRE definitions & synonyms
-                    </div>
-                  </div>
-
-                  {/* Back */}
-                  <div
-                    className="card-face card-back"
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      border: '1px solid var(--border-color)',
-                      boxShadow: 'var(--card-shadow)',
-                    }}
-                  >
-                    <div style={{ fontSize: '1.2rem', color: 'var(--text-primary)', marginBottom: '14px', lineHeight: 1.45, fontWeight: 500 }}>
-                      "A departure from what is normal, usual, or expected, typically one that is unwelcome."
-                    </div>
-                    <div style={{ fontSize: '0.95rem', color: 'var(--accent-secondary)', fontWeight: 700 }}>
-                      Synonyms: Anomaly, Deviation, Divergence
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: '16px' }}>
-                <button className="btn btn-secondary" onClick={() => setIsCardFlipped(!isCardFlipped)}>
-                  <RotateCw size={18} />
-                  <span>Flip Card</span>
-                </button>
-                <button className="btn-cosmic" onClick={() => navigate('/vocab')} style={{ padding: '12px 28px', fontSize: '0.95rem' }}>
-                  <span>Launch 3D Vocab Hub</span>
-                  <ArrowRight size={18} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {activeTab === 'ai' && <InteractiveAITutorDemo />}
-
-          {activeTab === 'scratchpad' && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '18px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', maxWidth: '640px', alignItems: 'center' }}>
-                <span style={{ color: 'var(--text-primary)', fontWeight: 700, fontSize: '1rem' }}>
-                  Interactive Geometry & Formula Scratchpad (Draw directly below):
-                </span>
-                <button className="btn btn-secondary" onClick={clearMiniCanvas} style={{ padding: '6px 18px', fontSize: '0.85rem' }}>
-                  Clear Canvas
-                </button>
-              </div>
-
-              <div
-                style={{
-                  border: '1px solid var(--border-color-glow)',
-                  borderRadius: '20px',
-                  background: 'var(--bg-secondary)',
-                  overflow: 'hidden',
-                  boxShadow: 'var(--card-shadow)',
-                }}
-              >
-                <canvas
-                  ref={miniCanvasRef}
-                  width={640}
-                  height={240}
-                  onMouseDown={startDrawing}
-                  onMouseMove={draw}
-                  onMouseUp={stopDrawing}
-                  onMouseLeave={stopDrawing}
-                  style={{ cursor: 'crosshair', display: 'block', width: '100%', maxWidth: '640px' }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* 5. Bento Feature Grid */}
-      <section style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '40px' }}>
-        <div style={{ textAlign: 'center' }}>
-          <h2 style={{ fontSize: '2.5rem', color: 'var(--text-primary)', marginBottom: '14px', fontWeight: 800 }}>
-            Master Every GRE Section Like a Pro
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: '680px', margin: '0 auto', fontSize: '1.08rem' }}>
-            Built ground-up with cutting-edge tools to streamline your GRE score growth.
-          </p>
-        </div>
-
-        <div
-          ref={bentoRef}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '32px',
-          }}
-        >
-          <GlowingStarsCard accentColor="#818cf8">
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: 'rgba(99, 102, 241, 0.15)',
-                border: '1px solid rgba(99, 102, 241, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--accent-primary)',
-                marginBottom: '22px',
-              }}
-            >
-              <Zap size={28} />
-            </div>
-            <h3 style={{ fontSize: '1.45rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-              Adaptive Study Schedules
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.65 }}>
-              Structured day-by-day learning templates with video lecture checkpoints, vocabulary checklists, and targeted quantitative assignments.
-            </p>
-          </GlowingStarsCard>
-
-          <GlowingStarsCard accentColor="#f472b6">
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: 'rgba(236, 72, 153, 0.15)',
-                border: '1px solid rgba(236, 72, 153, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'var(--accent-secondary)',
-                marginBottom: '22px',
-              }}
-            >
-              <Sparkles size={28} />
-            </div>
-            <h3 style={{ fontSize: '1.45rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-              3D Interactive Vocab Engine
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.65 }}>
-              Memorize Gregmat's core word lists through 3D flipping flashcards with audio pronunciations, contextual sentences, and gamified test sets.
-            </p>
-          </GlowingStarsCard>
-
-          <GlowingStarsCard accentColor="#34d399">
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: 'rgba(16, 185, 129, 0.15)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#34d399',
-                marginBottom: '22px',
-              }}
-            >
-              <Edit3 size={28} />
-            </div>
-            <h3 style={{ fontSize: '1.45rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-              Authentic Math Scratchpad
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.65 }}>
-              Draft formulas and geometry diagrams right alongside practice problems using our built-in ETS calculator and scratchpad workspace.
-            </p>
-          </GlowingStarsCard>
-
-          <GlowingStarsCard accentColor="#38bdf8">
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: 'rgba(56, 189, 248, 0.15)',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#38bdf8',
-                marginBottom: '22px',
-              }}
-            >
-              <Brain size={28} />
-            </div>
-            <h3 style={{ fontSize: '1.45rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-              AI Sentence Logic Tutor
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.65 }}>
-              Receive instant sentence breakdown analysis, tone evaluation, and logic explanations for tricky Reading Comprehension passages.
-            </p>
-          </GlowingStarsCard>
-
-          <GlowingStarsCard accentColor="#fbbf24">
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: 'rgba(251, 191, 36, 0.15)',
-                border: '1px solid rgba(251, 191, 36, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#fbbf24',
-                marginBottom: '22px',
-              }}
-            >
-              <Target size={28} />
-            </div>
-            <h3 style={{ fontSize: '1.45rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-              Full GRE Practice Engine
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.65 }}>
-              Simulate actual test-day conditions with timed Quantitative and Verbal practice sets, realistic pacing timers, and scoring models.
-            </p>
-          </GlowingStarsCard>
-
-          <GlowingStarsCard accentColor="#c084fc">
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: 'rgba(168, 85, 247, 0.15)',
-                border: '1px solid rgba(168, 85, 247, 0.3)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#c084fc',
-                marginBottom: '22px',
-              }}
-            >
-              <BarChart3 size={28} />
-            </div>
-            <h3 style={{ fontSize: '1.45rem', color: 'var(--text-primary)', marginBottom: '12px', fontWeight: 800 }}>
-              Weakness Analytics & Heatmaps
-            </h3>
-            <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', lineHeight: 1.65 }}>
-              Track accuracy across topic tags, identify weak spots in geometry or vocabulary, and generate targeted remedial practice sets.
-            </p>
-          </GlowingStarsCard>
-        </div>
-      </section>
-
-      {/* 6. Student Reviews / Testimonials Section */}
-      <section style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '32px' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div className="cosmic-badge" style={{ marginBottom: '12px' }}>
-            <Users size={14} />
-            <span>Wall of Success</span>
-          </div>
-          <h2 style={{ fontSize: '2.4rem', color: 'var(--text-primary)', fontWeight: 800, marginBottom: '10px' }}>
-            What 330+ Scorers Say About AuraPrep
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', maxWidth: '600px', margin: '0 auto' }}>
-            Real reviews from students who hit their dream graduate school admissions target.
-          </p>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
-          {reviews.map((r, i) => (
-            <div
-              key={i}
-              className="cosmic-glass"
-              style={{
-                padding: '28px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: '16px',
-              }}
-            >
-              <div style={{ display: 'flex', gap: '4px', color: '#fbbf24' }}>
-                {[...Array(5)].map((_, s) => (
-                  <Star key={s} size={16} fill="#fbbf24" />
-                ))}
-              </div>
-
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.98rem', lineHeight: 1.6, fontStyle: 'italic' }}>
-                "{r.text}"
+              <h2 className="hallmark-section-title">Predict Your GRE Score & University Tier</h2>
+              <p className="hallmark-section-subtitle">
+                Calibrate section performance against admission profiles of competitive master’s and doctoral programs worldwide.
               </p>
+            </motion.div>
 
-              <div style={{ paddingTop: '12px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <div style={{ fontWeight: 800, color: 'var(--text-primary)', fontSize: '1rem' }}>{r.name}</div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{r.university}</div>
-                </div>
-                <div style={{ padding: '4px 10px', borderRadius: '8px', background: 'rgba(99, 102, 241, 0.12)', color: 'var(--accent-primary)', fontSize: '0.78rem', fontWeight: 700 }}>
-                  {r.score}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 7. FAQ Accordion Section */}
-      <section style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: '28px', maxWidth: '800px', margin: '0 auto', width: '100%' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div className="cosmic-badge" style={{ marginBottom: '12px' }}>
-            <MessageSquare size={14} />
-            <span>Clear Answers</span>
-          </div>
-          <h2 style={{ fontSize: '2.4rem', color: 'var(--text-primary)', fontWeight: 800, marginBottom: '10px' }}>
-            Frequently Asked Questions
-          </h2>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {faqs.map((faq, idx) => {
-            const isOpen = openFaqIndex === idx;
-            return (
-              <div
-                key={idx}
-                className="cosmic-glass"
-                style={{
-                  padding: '20px 24px',
-                  cursor: 'pointer',
-                  borderRadius: '16px',
-                }}
-                onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+            <div className="hallmark-estimator-grid">
+              <motion.div
+                initial={{ opacity: 0, x: -12 }}
+                whileInView={{ opacity: 1, x: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.45 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>{faq.q}</span>
-                  <ChevronDown
-                    size={20}
-                    style={{
-                      transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.3s ease',
-                      color: 'var(--accent-primary)',
-                    }}
+                <div className="hallmark-slider-group">
+                  <div className="hallmark-slider-header">
+                    <span className="hallmark-pillar-title">Quantitative Score Target</span>
+                    <span className="hallmark-counter-val">{quantScore} / 170</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={130}
+                    max={170}
+                    value={quantScore}
+                    onChange={(e) => setQuantScore(Number(e.target.value))}
+                    className="hallmark-slider-input"
+                    aria-label="Quantitative Score Target"
                   />
                 </div>
 
-                {isOpen && (
-                  <p style={{ color: 'var(--text-secondary)', marginTop: '14px', fontSize: '0.96rem', lineHeight: 1.6 }}>
-                    {faq.a}
+                <div className="hallmark-slider-group">
+                  <div className="hallmark-slider-header">
+                    <span className="hallmark-pillar-title">Verbal Score Target</span>
+                    <span className="hallmark-counter-val">{verbalScore} / 170</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={130}
+                    max={170}
+                    value={verbalScore}
+                    onChange={(e) => setVerbalScore(Number(e.target.value))}
+                    className="hallmark-slider-input"
+                    aria-label="Verbal Score Target"
+                  />
+                </div>
+              </motion.div>
+
+              <TiltCard className="hallmark-result-card">
+                <div>
+                  <div className="hallmark-result-score">{totalScore}</div>
+                  <p style={{ color: 'var(--color-muted)', fontSize: 'var(--text-sm)', margin: 'var(--space-xs) 0 var(--space-md)' }}>
+                    Estimated {percentile}th percentile worldwide.
                   </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
 
-      {/* 8. Galactic CTA Banner */}
-      <section
-        style={{
-          position: 'relative',
-          zIndex: 2,
-          padding: '70px 40px',
-          borderRadius: '32px',
-          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.25) 0%, rgba(168, 85, 247, 0.25) 50%, rgba(236, 72, 153, 0.25) 100%)',
-          border: '1px solid var(--border-color-glow)',
-          boxShadow: 'var(--card-shadow)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          textAlign: 'center',
-          gap: '26px',
-        }}
-      >
-        <div className="cosmic-badge">
-          <Star size={16} />
-          <span>Unlock Your Full Potential</span>
-        </div>
+                  <div className="hallmark-tier-list">
+                    {getTierInstitutions(totalScore).map((inst) => (
+                      <span key={inst} className="hallmark-tier-item">{inst}</span>
+                    ))}
+                  </div>
+                </div>
 
-        <h2 style={{ fontSize: 'clamp(2.2rem, 4.5vw, 3.2rem)', color: 'var(--text-primary)', maxWidth: '750px', lineHeight: 1.2, fontWeight: 900 }}>
-          Ready to Elevate Your GRE Score to 330+?
-        </h2>
+                <motion.button
+                  type="button"
+                  className="hallmark-btn-primary"
+                  style={{ marginTop: 'var(--space-lg)' }}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => navigate(isAuthenticated ? '/plans' : '/login')}
+                >
+                  Generate Plan <ArrowRight size={16} style={{ marginLeft: '6px' }} />
+                </motion.button>
+              </TiltCard>
+            </div>
+          </div>
+        </section>
 
-        <p style={{ color: 'var(--text-secondary)', fontSize: '1.15rem', maxWidth: '620px', lineHeight: 1.6 }}>
-          Join thousands of students aiming for top scores with AuraPrep’s cosmic study ecosystem.
-        </p>
 
-        <button
-          onClick={() => navigate(isAuthenticated ? '/dashboard' : '/login')}
-          className="btn-cosmic"
-          style={{ padding: '20px 48px', fontSize: '1.15rem', marginTop: '12px' }}
-        >
-          <span>{isAuthenticated ? 'Go to Your Dashboard' : 'Get Started for Free'}</span>
-          <ArrowRight size={24} />
-        </button>
-      </section>
+        {/* Anchors for Curriculum and Tuition quick scroll */}
+        <div id="pillars" aria-hidden="true" style={{ position: 'absolute', pointerEvents: 'none' }} />
+        <div id="pricing" aria-hidden="true" style={{ position: 'absolute', pointerEvents: 'none' }} />
+
+        {/* Accessible In-Page Navigation Links */}
+        <nav className="ovs-sr" aria-label="Quick in-page navigation">
+          <a href="#estimator">Score Estimator</a>
+          <a href="#pillars">Curriculum</a>
+          <a href="#pricing">Tuition Plans</a>
+        </nav>
+      </OverstoryStudioLanding>
     </div>
   );
 };
+
+export default LandingPage;

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { LandingPage } from './pages/LandingPage';
 import { Login } from './pages/Login';
@@ -26,11 +26,26 @@ export default function App() {
   const { loading, isAuthenticated, user } = useAuth();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const location = useLocation();
+
+  const isLanding = location.pathname === '/' || location.pathname === '/summit';
 
   useCanvasBackground(canvasRef, theme);
 
-  if (loading) {
+  if (loading && !isLanding) {
     return <Loader fullScreen message="Preparing AuraPrep..." />;
+  }
+
+  // Standalone edge-to-edge layout for Summit Landing Page
+  if (isLanding) {
+    return (
+      <div className="landing-standalone-root" style={{ width: '100%', minHeight: '100vh', background: '#f8fafc' }}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/summit" element={<LandingPage />} />
+        </Routes>
+      </div>
+    );
   }
 
   // Force onboarding profile setup if incomplete

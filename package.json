@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@neondatabase/auth": "^0.4.2-beta",
-    "@types/three": "^0.185.1",
     "framer-motion": "^12.40.0",
     "gsap": "^3.15.0",
     "lucide-react": "^1.21.0",
@@ -26,6 +25,7 @@
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.174.0",
     "@vitejs/plugin-react": "^6.0.1",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",

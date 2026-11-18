@@ -2,8 +2,9 @@ import React, { createContext, useContext, useState, useEffect, useRef } from 'r
 import { useNavigate } from 'react-router-dom';
 import { neonAuth } from '../neon';
 import { API_BASE_URL } from '../config';
+import { saveLocalTOTP } from '../utils/totp';
 
-interface User {
+export interface User {
   id: string;
   email: string;
   name: string;
@@ -14,22 +15,42 @@ interface User {
   profileCompleted: number;
   lastUsernameChangedAt?: string | null;
   loginStreak?: number;
+  streak?: number;
   preparationLevel?: string;
+  vocabPlanType?: 'none' | 'monthly' | 'yearly';
+  vocabExpiresAt?: string | null;
+  practiceAccess?: number;
+  autoRenew?: number;
+  unlockedLanguages?: string | null;
+  totpEnabled?: boolean;
+}
+
+export interface TOTPChallenge {
+  requiresTOTP: true;
+  setupTOTP?: boolean;
+  secret?: string;
+  otpauthUrl?: string;
+  message?: string;
 }
 
 interface AuthContextType {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totpCode?: string) => Promise<TOTPChallenge | void>;
   register: (email: string, name: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
+  verifyTOTPLogin: (email: string, totpCode: string, secret?: string) => Promise<void>;
+  completeTOTPLogin: (email: string, user?: User, token?: string) => void;
   logout: () => void;
   setupProfile: (username: string, country: string, gender: string) => Promise<void>;
   updateUsername: (username: string) => Promise<void>;
   updateProfile: (country: string, gender: string) => Promise<void>;
+  refreshUser: () => Promise<User | null>;
+  demoLogin: () => void;
   isAuthenticated: boolean;
 }
+
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -61,8 +82,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               const userData = await res.json();
               setUser(userData);
               setToken(storedToken);
-              document.documentElement.setAttribute('data-theme', userData.themePreference || 'dark');
-              localStorage.setItem('theme', userData.themePreference || 'dark');
+              document.documentElement.setAttribute('data-theme', 'light');
+              localStorage.setItem('theme', 'light');
               setLoading(false);
               return;
             } else if (res.status === 401 || res.status === 403) {
@@ -82,11 +103,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           console.log('[Auth] Neon Auth getSession result:', sessionRes);
 
           const socialUser = sessionRes?.data?.user || sessionRes?.user || sessionRes?.session?.user;
-          const userEmail = socialUser?.email || socialUser?.user_metadata?.email || socialUser?.emailAddress;
+          const rawEmail = socialUser?.email || socialUser?.user_metadata?.email || socialUser?.emailAddress;
+          const userEmail = rawEmail ? rawEmail.trim().toLowerCase() : '';
           const userName = socialUser?.name || socialUser?.user_metadata?.name || socialUser?.displayName || (userEmail ? userEmail.split('@')[0] : 'User');
 
           if (userEmail) {
             console.log('[Auth] Found social user email:', userEmail, 'Name:', userName);
+            sessionStorage.setItem('pending_auth_email', userEmail);
 
             // Retry up to 3 times in case Render backend is cold-starting
             let socialLoginRes: Response | null = null;
@@ -110,12 +133,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
             if (socialLoginRes && socialLoginRes.ok) {
               const data = await socialLoginRes.json();
-              console.log('[Auth] Social login succeeded! Token set.');
+              console.log('[Auth] Social login succeeded! Response:', data);
+
+              // Persist TOTP secret if provided
+              if (data.secret) {
+                saveLocalTOTP(userEmail, data.secret, data.setupTOTP === false);
+              }
+
+              const isVerified = sessionStorage.getItem('totp_session_verified') === userEmail;
+              if (!isVerified) {
+                sessionStorage.setItem('pending_auth_email', userEmail);
+                sessionStorage.setItem('pending_auth_token', data.token);
+                sessionStorage.setItem('pending_auth_user', JSON.stringify(data.user));
+                if (data.secret) {
+                  sessionStorage.setItem('pending_totp_secret', data.secret);
+                }
+                setLoading(false);
+                const setupQuery = data.setupTOTP === false ? '&setup=false' : '&setup=true';
+                navigate(`/login?totp=true&email=${encodeURIComponent(userEmail)}&name=${encodeURIComponent(userName)}${setupQuery}`, { replace: true });
+                return;
+              }
+
               localStorage.setItem('token', data.token);
               setToken(data.token);
               setUser(data.user);
-              document.documentElement.setAttribute('data-theme', data.user.themePreference || 'dark');
-              localStorage.setItem('theme', data.user.themePreference || 'dark');
+              document.documentElement.setAttribute('data-theme', 'light');
+              localStorage.setItem('theme', 'light');
               setLoading(false);
               navigate('/dashboard', { replace: true });
               return;
@@ -140,24 +183,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     checkAuth();
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, totpCode?: string): Promise<TOTPChallenge | void> => {
     const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, totpCode })
     });
 
     if (!res.ok) {
-      const errData = await res.json();
+      const errData = await res.json().catch(() => ({}));
       throw new Error(errData.message || 'Login failed.');
     }
 
     const data = await res.json();
+
+    if (data.requiresTOTP) {
+      return {
+        requiresTOTP: true,
+        setupTOTP: data.setupTOTP,
+        secret: data.secret,
+        otpauthUrl: data.otpauthUrl,
+        message: data.message,
+      };
+    }
+
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
-    document.documentElement.setAttribute('data-theme', data.user.themePreference);
-    localStorage.setItem('theme', data.user.themePreference);
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('theme', 'light');
   };
 
   const register = async (email: string, name: string, password: string) => {
@@ -176,13 +230,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('token', data.token);
     setToken(data.token);
     setUser(data.user);
-    document.documentElement.setAttribute('data-theme', data.user.themePreference);
-    localStorage.setItem('theme', data.user.themePreference);
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('theme', 'light');
   };
 
   const loginWithGoogle = async () => {
     try {
-      const callbackURL = `${window.location.origin.replace(/\/$/, '')}/dashboard`;
+      sessionStorage.removeItem('totp_session_verified');
+      sessionStorage.removeItem('pending_auth_email');
+      sessionStorage.removeItem('pending_auth_token');
+      sessionStorage.removeItem('pending_auth_user');
+      sessionStorage.removeItem('pending_totp_secret');
+
+      const callbackURL = `${window.location.origin.replace(/\/$/, '')}/login`;
       await neonAuth.signIn.social({
         provider: 'google',
         callbackURL,
@@ -193,12 +253,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const completeTOTPLogin = (verifiedEmail: string, explicitUser?: User, explicitToken?: string) => {
+    const cleanEmail = verifiedEmail.toLowerCase().trim();
+    sessionStorage.setItem('totp_session_verified', cleanEmail);
+    const pendingToken = explicitToken || sessionStorage.getItem('pending_auth_token') || localStorage.getItem('token');
+    const rawUser = sessionStorage.getItem('pending_auth_user');
+    const pendingUser = explicitUser || (rawUser ? JSON.parse(rawUser) : user);
+
+    if (pendingToken) {
+      localStorage.setItem('token', pendingToken);
+      setToken(pendingToken);
+    }
+    if (pendingUser) {
+      setUser(pendingUser);
+    }
+    sessionStorage.removeItem('pending_auth_email');
+    sessionStorage.removeItem('pending_auth_token');
+    sessionStorage.removeItem('pending_auth_user');
+    sessionStorage.removeItem('pending_totp_secret');
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('theme', 'light');
+  };
+
+  const verifyTOTPLogin = async (email: string, totpCode: string, secret?: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    const res = await fetch(`${API_BASE_URL}/api/auth/totp/verify-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail, totpCode, secret }),
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || 'Invalid 6-digit authenticator code.');
+    }
+
+    const data = await res.json();
+    sessionStorage.setItem('totp_session_verified', cleanEmail);
+    if (data.token) {
+      localStorage.setItem('token', data.token);
+      setToken(data.token);
+    }
+    if (data.user) {
+      setUser(data.user);
+    }
+    sessionStorage.removeItem('pending_auth_email');
+    sessionStorage.removeItem('pending_auth_token');
+    sessionStorage.removeItem('pending_auth_user');
+    sessionStorage.removeItem('pending_totp_secret');
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('theme', 'light');
+  };
+
   const logout = async () => {
     try {
       await neonAuth.signOut();
     } catch (e) {
       console.error('Error signing out from Neon Auth:', e);
     }
+    sessionStorage.removeItem('totp_session_verified');
+    sessionStorage.removeItem('pending_auth_email');
+    sessionStorage.removeItem('pending_auth_token');
+    sessionStorage.removeItem('pending_auth_user');
+    sessionStorage.removeItem('pending_totp_secret');
+    sessionStorage.removeItem('pending_totp_secret');
     localStorage.removeItem('token');
     setToken(null);
     setUser(null);
@@ -264,6 +382,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(data.user);
   };
 
+  const refreshUser = async (): Promise<User | null> => {
+    const storedToken = token || localStorage.getItem('token');
+    if (!storedToken) return null;
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${storedToken}` },
+      });
+      if (res.ok) {
+        const userData = await res.json();
+        setUser(userData);
+        return userData;
+      }
+    } catch (err) {
+      console.error('Error refreshing user profile:', err);
+    }
+    return null;
+  };
+
+  const demoLogin = () => {
+    const demoUser: User = {
+      id: 'demo-student-001',
+      email: 'demo.student@auraprep.com',
+      name: 'Alex Mercer (GRE Scholar)',
+      username: 'alex_mercer',
+      country: 'United States',
+      gender: 'Other',
+      themePreference: 'light',
+      profileCompleted: 1,
+      loginStreak: 12,
+      streak: 12,
+      preparationLevel: 'Target 330+ (Advanced)',
+      vocabPlanType: 'monthly',
+      practiceAccess: 1,
+    };
+    const demoToken = 'demo-jwt-token-auraprep-session';
+    localStorage.setItem('token', demoToken);
+    localStorage.setItem('theme', 'light');
+    document.documentElement.setAttribute('data-theme', 'light');
+    setToken(demoToken);
+    setUser(demoUser);
+    setLoading(false);
+  };
+
   return (
     <AuthContext.Provider value={{
       user,
@@ -272,10 +433,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       login,
       register,
       loginWithGoogle,
+      verifyTOTPLogin,
+      completeTOTPLogin,
       logout,
       setupProfile,
       updateUsername,
       updateProfile,
+      refreshUser,
+      demoLogin,
       isAuthenticated: !!user
     }}>
       {children}

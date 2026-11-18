@@ -47,9 +47,7 @@ export function useCanvasBackground(canvasRef: RefObject<HTMLCanvasElement | nul
     const particlesCount = theme === 'dark' ? 80 : 15;
     const particles: Particle[] = [];
 
-    const colors = theme === 'dark' 
-      ? ['rgba(129, 140, 248, 0.4)', 'rgba(244, 114, 182, 0.4)', 'rgba(14, 165, 233, 0.3)'] 
-      : ['rgba(99, 102, 241, 0.08)', 'rgba(236, 72, 153, 0.08)', 'rgba(56, 189, 248, 0.06)'];
+    const colors = ['rgba(217, 119, 6, 0.04)', 'rgba(15, 23, 42, 0.02)', 'rgba(245, 158, 11, 0.03)'];
 
     for (let i = 0; i < particlesCount; i++) {
       const radius = theme === 'dark' ? Math.random() * 2 + 1.5 : Math.random() * 80 + 40;

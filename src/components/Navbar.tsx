@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Trophy, Flame, Award, X, Menu } from 'lucide-react';
+import { Trophy, Flame, Award, X, Menu, Clock, AlertTriangle, Sparkles, CreditCard } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { TypewriterText } from './TypewriterText';
 import { API_BASE_URL } from '../config';
+import RazorpayModal from './RazorpayModal';
 
 interface NavbarProps {
   onToggleMobileMenu?: () => void;
@@ -11,16 +11,56 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenuOpen }) => {
-  const { user, token, isAuthenticated } = useAuth();
+  const { user, token, isAuthenticated, refreshUser } = useAuth();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [leaderboardData, setLeaderboardData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Expiry & Razorpay renewal modal states
+  const [showRazorpayModal, setShowRazorpayModal] = useState(false);
+  const [showExpiryWarningPopup, setShowExpiryWarningPopup] = useState(false);
 
   useEffect(() => {
     if (showLeaderboard && token) {
       fetchLeaderboard();
     }
   }, [showLeaderboard, token]);
+
+  // Calculate days remaining on active plan
+  const getDaysRemaining = (expiryDateStr: string | null | undefined): number | null => {
+    if (!expiryDateStr) return null;
+    const expiry = new Date(expiryDateStr).getTime();
+    if (isNaN(expiry)) return null;
+    const now = Date.now();
+    const diffMs = expiry - now;
+    return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  };
+
+  const daysRemaining = user?.vocabExpiresAt ? getDaysRemaining(user.vocabExpiresAt) : null;
+  const isExpiringSoon = daysRemaining !== null && daysRemaining <= 5 && daysRemaining > 0;
+  const isExpired = daysRemaining !== null && daysRemaining <= 0;
+
+  // Auto-trigger 5-day warning popup once per session
+  useEffect(() => {
+    if (user && daysRemaining !== null && daysRemaining <= 5 && daysRemaining >= 0) {
+      const isDismissed = sessionStorage.getItem(`auraprep_dismissed_expiry_${user.id}`);
+      if (!isDismissed) {
+        setShowExpiryWarningPopup(true);
+      }
+    }
+  }, [user, daysRemaining]);
+
+  const handleDismissPopup = () => {
+    if (user) {
+      sessionStorage.setItem(`auraprep_dismissed_expiry_${user.id}`, 'true');
+    }
+    setShowExpiryWarningPopup(false);
+  };
+
+  const handleRenewFromPopup = () => {
+    setShowExpiryWarningPopup(false);
+    setShowRazorpayModal(true);
+  };
 
   const fetchLeaderboard = async () => {
     setLoading(true);
@@ -45,17 +85,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenu
   const getLevelBadgeStyle = (level: string) => {
     switch (level) {
       case 'GRE Legend':
-        return { bg: 'linear-gradient(135deg, #f43f5e 0%, #ec4899 100%)', text: '#fff', border: '1px solid #fda4af' };
+        return { bg: 'rgba(217, 119, 6, 0.12)', text: '#b45309', border: '1px solid rgba(217, 119, 6, 0.3)' };
       case 'Diamond':
-        return { bg: 'rgba(56, 189, 248, 0.15)', text: '#38bdf8', border: '1px solid rgba(56, 189, 248, 0.3)' };
+        return { bg: 'rgba(2, 132, 199, 0.1)', text: '#0284c7', border: '1px solid rgba(2, 132, 199, 0.25)' };
       case 'Platinum':
-        return { bg: 'rgba(168, 85, 247, 0.15)', text: '#a855f7', border: '1px solid rgba(168, 85, 247, 0.3)' };
+        return { bg: 'rgba(15, 23, 42, 0.08)', text: '#0f172a', border: '1px solid rgba(15, 23, 42, 0.2)' };
       case 'Gold':
-        return { bg: 'rgba(234, 179, 8, 0.15)', text: '#eab308', border: '1px solid rgba(234, 179, 8, 0.3)' };
+        return { bg: 'rgba(217, 119, 6, 0.1)', text: '#d97706', border: '1px solid rgba(217, 119, 6, 0.25)' };
       case 'Silver':
-        return { bg: 'rgba(148, 163, 184, 0.15)', text: '#94a3b8', border: '1px solid rgba(148, 163, 184, 0.3)' };
+        return { bg: 'rgba(148, 163, 184, 0.15)', text: '#475569', border: '1px solid rgba(148, 163, 184, 0.3)' };
       default: // Bronze
-        return { bg: 'rgba(180, 83, 9, 0.15)', text: '#b45309', border: '1px solid rgba(180, 83, 9, 0.3)' };
+        return { bg: 'rgba(180, 83, 9, 0.1)', text: '#b45309', border: '1px solid rgba(180, 83, 9, 0.25)' };
     }
   };
 
@@ -64,11 +104,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenu
   return (
     <>
       <header className="navbar-header" style={{
-        height: '70px',
+        height: '65px',
         width: '100%',
-        background: 'var(--bg-glass)',
-        backdropFilter: 'blur(12px)',
-        borderBottom: '1px solid var(--border-color)',
+        background: '#ffffff',
+        borderBottom: '1px solid #e2e8f0',
+        boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -88,19 +128,30 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenu
               {isMobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
           )}
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <TypewriterText text="AuraPrep" className="cosmic-text-gradient" />
-            <span className="navbar-hide-mobile" style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 600 }}>Workspace</span>
+          <h2 style={{ fontSize: '1.15rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <img
+              src="/auraprep-logo.png"
+              alt="AuraPrep Logo"
+              style={{
+                width: '26px',
+                height: '26px',
+                objectFit: 'contain',
+                borderRadius: '4px',
+                display: 'block',
+              }}
+            />
+            <span>AuraPrep</span>
+            <span className="navbar-hide-mobile" style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 500 }}>Workspace</span>
           </h2>
         </div>
 
         {/* Status panel */}
-        <div className="navbar-status-panel" style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+        <div className="navbar-status-panel" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
           {/* Streak */}
           {user.loginStreak !== undefined && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} title="Daily Login Streak">
-              <Flame size={20} style={{ color: 'var(--accent-secondary)' }} />
-              <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+              <Flame size={18} style={{ color: '#d97706' }} />
+              <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a' }}>
                 {user.loginStreak}<span className="navbar-hide-mobile"> Day{user.loginStreak > 1 ? 's' : ''}</span>
               </span>
             </div>
@@ -123,6 +174,65 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenu
               <Award size={14} />
               <span style={{ textTransform: 'uppercase' }}>{user.preparationLevel}</span>
             </div>
+          )}
+
+          {/* Plan Countdown / Expiry Badge - Only starts showing when 5 or fewer days left */}
+          {daysRemaining !== null && daysRemaining <= 5 && (
+            <button
+              onClick={() => setShowRazorpayModal(true)}
+              title={
+                isExpired
+                  ? 'Your subscription has expired. Click here to renew immediately.'
+                  : `Subscription expires in ${daysRemaining} day${daysRemaining > 1 ? 's' : ''}. Click to renew.`
+              }
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                outline: 'none',
+                transition: 'all 0.2s ease',
+                border: isExpiringSoon
+                  ? '1.5px solid rgba(245, 158, 11, 0.7)'
+                  : isExpired
+                  ? '1.5px solid rgba(239, 68, 68, 0.7)'
+                  : '1px solid rgba(99, 102, 241, 0.4)',
+                background: isExpiringSoon
+                  ? 'rgba(245, 158, 11, 0.15)'
+                  : isExpired
+                  ? 'rgba(239, 68, 68, 0.15)'
+                  : 'rgba(99, 102, 241, 0.12)',
+                color: isExpiringSoon
+                  ? '#fbbf24'
+                  : isExpired
+                  ? '#f87171'
+                  : '#a5b4fc',
+                boxShadow: isExpiringSoon
+                  ? '0 0 14px rgba(245, 158, 11, 0.25)'
+                  : isExpired
+                  ? '0 0 14px rgba(239, 68, 68, 0.25)'
+                  : 'none',
+              }}
+            >
+              {isExpiringSoon ? (
+                <Clock size={14} style={{ color: '#fbbf24', animation: 'spin 3s linear infinite' }} />
+              ) : isExpired ? (
+                <AlertTriangle size={14} style={{ color: '#f87171' }} />
+              ) : (
+                <Sparkles size={14} style={{ color: '#818cf8' }} />
+              )}
+              <span>
+                {isExpired
+                  ? 'Plan Expired'
+                  : daysRemaining === 1
+                  ? '1 Day Remaining'
+                  : `${daysRemaining} Days Remaining`}
+              </span>
+            </button>
           )}
 
           {/* Leaderboard Button */}
@@ -286,6 +396,161 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu, isMobileMenu
           </div>
         )}
       </AnimatePresence>
+
+      {/* Expiry Warning Popup Modal (Triggered when 5 or fewer days remaining) */}
+      <AnimatePresence>
+        {showExpiryWarningPopup && (
+          <div style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99998,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'rgba(4, 7, 18, 0.82)',
+            backdropFilter: 'blur(12px)',
+            padding: '16px'
+          }}>
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 15 }}
+              style={{
+                width: '100%',
+                maxWidth: '460px',
+                background: 'linear-gradient(180deg, #131726 0%, #0d101b 100%)',
+                border: '1.5px solid rgba(245, 158, 11, 0.45)',
+                borderRadius: '22px',
+                boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 40px rgba(245, 158, 11, 0.18)',
+                padding: '28px',
+                position: 'relative',
+                color: '#ffffff',
+                textAlign: 'center',
+                boxSizing: 'border-box'
+              }}
+            >
+              {/* Close Icon */}
+              <button
+                onClick={handleDismissPopup}
+                style={{
+                  position: 'absolute',
+                  top: '16px',
+                  right: '16px',
+                  width: '30px',
+                  height: '30px',
+                  borderRadius: '50%',
+                  background: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  color: '#94a3b8',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <X size={16} />
+              </button>
+
+              <div style={{
+                width: '56px',
+                height: '56px',
+                borderRadius: '50%',
+                background: 'rgba(245, 158, 11, 0.15)',
+                border: '1.5px solid rgba(245, 158, 11, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px auto',
+                color: '#fbbf24',
+                boxShadow: '0 0 20px rgba(245, 158, 11, 0.2)'
+              }}>
+                <Clock size={28} />
+              </div>
+
+              <h3 style={{ fontSize: '1.45rem', fontWeight: 800, marginBottom: '8px', color: '#ffffff' }}>
+                Subscription Expiring Soon!
+              </h3>
+
+              <p style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.5, marginBottom: '20px' }}>
+                Your <strong style={{ color: '#fbbf24' }}>VocabHub Premium Plan</strong> will expire in{' '}
+                <strong style={{ color: '#ffffff', textDecoration: 'underline' }}>
+                  {daysRemaining === 1 ? '1 day' : `${daysRemaining} days`}
+                </strong>
+                {user.vocabExpiresAt && (
+                  <span> ({new Date(user.vocabExpiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })})</span>
+                )}.
+                Renew today to ensure you don't lose access to your study momentum!
+              </p>
+
+              <div style={{
+                background: 'rgba(255, 255, 255, 0.03)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                borderRadius: '14px',
+                padding: '14px 16px',
+                textAlign: 'left',
+                marginBottom: '24px',
+                fontSize: '0.8rem',
+                color: '#cbd5e1',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ color: '#34d399', fontWeight: 700 }}>✓</span> 20+ English Vocabulary Modules & Flashcards
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ color: '#34d399', fontWeight: 700 }}>✓</span> Foreign Language Mastery (Spanish, French, etc.)
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ color: '#34d399', fontWeight: 700 }}>✓</span> Sentence Framing Exams & AI Tutor Analytics
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <button
+                  onClick={handleDismissPopup}
+                  className="btn btn-secondary"
+                  style={{ flex: 1, padding: '12px', borderRadius: '12px', fontSize: '0.9rem' }}
+                >
+                  Remind Later
+                </button>
+                <button
+                  onClick={handleRenewFromPopup}
+                  className="btn btn-primary"
+                  style={{
+                    flex: 1.6,
+                    padding: '12px',
+                    borderRadius: '12px',
+                    fontSize: '0.9rem',
+                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                    border: 'none',
+                    fontWeight: 700,
+                    boxShadow: '0 6px 20px rgba(245, 158, 11, 0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <CreditCard size={16} />
+                  <span>Renew Now</span>
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Global Razorpay Renewal Modal */}
+      <RazorpayModal
+        isOpen={showRazorpayModal}
+        onClose={() => setShowRazorpayModal(false)}
+        mode="vocab"
+        onSuccess={async () => {
+          await refreshUser();
+          setShowRazorpayModal(false);
+        }}
+      />
     </>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../config';
+import RazorpayModal from '../components/RazorpayModal';
 import {
   Edit3,
   Clock,
@@ -20,7 +21,10 @@ import {
   CheckCircle2,
   XCircle,
   Lightbulb,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
+
 
 interface Question {
   id: string;
@@ -93,9 +97,13 @@ const fallbackQuestions: Question[] = [
 ];
 
 export const PracticeArea: React.FC = () => {
-  const { token } = useAuth();
+  const { user, token } = useAuth();
+  const isPracticeUnlocked = Boolean(user && user.practiceAccess === 1);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+
   const [questions, setQuestions] = useState<Question[]>(fallbackQuestions);
   const [loading, setLoading] = useState(false);
+
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -189,6 +197,10 @@ export const PracticeArea: React.FC = () => {
 
   // Fetch Infinite Live Questions (Free OpenTDB API + Engine)
   const fetchInfiniteApiQuestions = async () => {
+    if (!isPracticeUnlocked) {
+      setIsPaymentModalOpen(true);
+      return;
+    }
     setLoading(true);
     const nextPage = page + 1;
     setPage(nextPage);
@@ -222,6 +234,10 @@ export const PracticeArea: React.FC = () => {
   };
 
   const loadMoreInfiniteQuestions = () => {
+    if (!isPracticeUnlocked) {
+      setIsPaymentModalOpen(true);
+      return;
+    }
     const nextPage = page + 1;
     setPage(nextPage);
     fetchQuestions(nextPage, true);
@@ -229,7 +245,12 @@ export const PracticeArea: React.FC = () => {
 
   // Start Quiz with ALL questions in current stream (No 5-question limit!)
   const startQuiz = () => {
+    if (!isPracticeUnlocked) {
+      setIsPaymentModalOpen(true);
+      return;
+    }
     const pool = Array.isArray(questions) && questions.length > 0 ? questions : fallbackQuestions;
+
     setQuizQuestions([...pool]); // Use ALL loaded questions!
     setCurrentIdx(0);
     setSelectedAnswers({});
@@ -446,9 +467,118 @@ export const PracticeArea: React.FC = () => {
         </p>
       </div>
 
-      {/* Main Section Selection & Filter Dashboard */}
-      {!quizActive && !quizFinished && (
+      {/* Locked Practice Area Hero Banner */}
+      {!isPracticeUnlocked && (
+        <div
+          className="cosmic-glass"
+          style={{
+            padding: '40px 32px',
+            borderRadius: '24px',
+            border: '2px solid rgba(99, 102, 241, 0.4)',
+            background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12) 0%, rgba(168, 85, 247, 0.08) 100%)',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '20px',
+            boxShadow: '0 20px 50px rgba(99, 102, 241, 0.15)',
+          }}
+        >
+          <div
+            style={{
+              width: '72px',
+              height: '72px',
+              borderRadius: '50%',
+              background: 'rgba(99, 102, 241, 0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#818cf8',
+              border: '1px solid rgba(99, 102, 241, 0.4)',
+            }}
+          >
+            <Lock size={36} />
+          </div>
+
+          <div>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 12px',
+                borderRadius: '99px',
+                background: 'rgba(234, 179, 8, 0.15)',
+                border: '1px solid rgba(234, 179, 8, 0.4)',
+                color: '#facc15',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                marginBottom: '12px',
+              }}
+            >
+              <Sparkles size={14} />
+              <span>Practice Pass Required</span>
+            </div>
+            <h2 style={{ fontSize: '2rem', fontWeight: 800, marginBottom: '8px' }} className="cosmic-text-gradient">
+              Practice Area is Currently Locked
+            </h2>
+            <p style={{ color: 'var(--text-secondary)', maxWidth: '580px', margin: '0 auto', fontSize: '1rem', lineHeight: 1.6 }}>
+              Unlock full lifetime access to Quant, Verbal, AWA, Data Interpretation, and Infinite Adaptive Practice Questions for a one-time fee of <strong>₹1499</strong>.
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              gap: '12px',
+              width: '100%',
+              maxWidth: '680px',
+              margin: '8px 0',
+              textAlign: 'left',
+            }}
+          >
+            <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(0, 0, 0, 0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', fontSize: '0.88rem', color: '#e0e7ff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CheckCircle2 size={16} color="#34d399" />
+              <span>Unlimited Quant & Verbal Sets</span>
+            </div>
+            <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(0, 0, 0, 0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', fontSize: '0.88rem', color: '#e0e7ff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CheckCircle2 size={16} color="#34d399" />
+              <span>Interactive Exam Stopwatch & Scratchpad</span>
+            </div>
+            <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(0, 0, 0, 0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', fontSize: '0.88rem', color: '#e0e7ff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CheckCircle2 size={16} color="#34d399" />
+              <span>Step-by-Step Explanations</span>
+            </div>
+            <div style={{ padding: '12px 16px', borderRadius: '12px', background: 'rgba(0, 0, 0, 0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', fontSize: '0.88rem', color: '#e0e7ff', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <CheckCircle2 size={16} color="#34d399" />
+              <span>Lifetime Access Pass</span>
+            </div>
+          </div>
+
+          <button
+            onClick={() => setIsPaymentModalOpen(true)}
+            className="btn btn-primary"
+            style={{
+              padding: '16px 40px',
+              fontSize: '1.1rem',
+              fontWeight: 800,
+              background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+              boxShadow: '0 12px 30px rgba(99, 102, 241, 0.4)',
+              borderRadius: '16px',
+            }}
+          >
+            <Sparkles size={20} />
+            <span>Pay ₹1499 via Razorpay to Activate Practice Area</span>
+          </button>
+        </div>
+      )}
+
+
+      {/* Main Section Selection & Filter Dashboard (Only visible after payment) */}
+      {!quizActive && !quizFinished && isPracticeUnlocked && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+
           {/* Section Filter Tabs */}
           <div
             className="cosmic-glass"
@@ -554,64 +684,123 @@ export const PracticeArea: React.FC = () => {
                 style={{ padding: '14px 32px' }}
               >
                 <Sparkles size={18} />
-                <span>Start Full Infinite Practice Set ({displayQuestions.length} Questions)</span>
+                <span>Start Test ({displayQuestions.length} Questions)</span>
               </button>
             </div>
           </div>
 
-          {/* Question Items Grid Preview */}
+          {/* Sample Questions Preview Section (Only 2-3 sample questions) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h3 style={{ fontSize: '1.25rem', color: 'var(--text-primary)' }}>
-              Active Infinite Question Stream ({displayQuestions.length} Items)
-            </h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <h3 style={{ fontSize: '1.25rem', color: 'var(--text-primary)', fontWeight: 700 }}>
+                  Sample Practice Questions (Preview)
+                </h3>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: '2px 0 0 0' }}>
+                  Showing 3 sample questions. Click &quot;Start Test&quot; to begin the full timed exam session.
+                </p>
+              </div>
+
+              <button
+                onClick={startQuiz}
+                disabled={loading}
+                className="btn-cosmic"
+                style={{ padding: '10px 24px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
+                <Sparkles size={16} />
+                <span>Start Test</span>
+              </button>
+            </div>
 
             {loading ? (
               <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                Generating infinite practice questions...
+                Preparing practice questions...
               </div>
             ) : displayQuestions.length === 0 ? (
               <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                No questions found. Click "Fetch New Infinite Batch" to synthesize a fresh question set.
+                No questions found. Click &quot;Fetch New Infinite Batch&quot; to synthesize a fresh question set.
               </div>
             ) : (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '18px' }}>
-                  {displayQuestions.map((q, i) => (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '18px' }}>
+                  {displayQuestions.slice(0, 3).map((q, i) => (
                     <div
                       key={q.id || i}
                       className="cosmic-card"
-                      style={{ padding: '20px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px' }}
+                      style={{
+                        padding: '22px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        gap: '14px',
+                        border: '1px solid var(--border-color)',
+                      }}
                     >
                       <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                          <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--accent-primary)', fontWeight: 700 }}>
-                            {(q.section || 'quant').toUpperCase()} • {q.category}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                          <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: 'var(--accent-primary)', fontWeight: 700, letterSpacing: '0.04em' }}>
+                            Sample #{i + 1} • {(q.section || 'quant').toUpperCase()}
                           </span>
-                          <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: '6px', background: 'rgba(255, 255, 255, 0.08)', color: 'var(--text-secondary)' }}>
+                          <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '6px', background: 'rgba(255, 255, 255, 0.08)', color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
                             {q.difficulty}
                           </span>
                         </div>
-                        <p style={{ fontSize: '0.95rem', color: 'var(--text-primary)', lineHeight: 1.5, fontWeight: 500 }}>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginBottom: '6px', fontWeight: 600 }}>
+                          Category: {q.category}
+                        </div>
+                        <p style={{ fontSize: '0.94rem', color: 'var(--text-primary)', lineHeight: 1.5, fontWeight: 500, margin: 0 }}>
                           {q.questionText}
                         </p>
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-color)', paddingTop: '8px' }}>
-                        {parseOptions(q.options).length} Choices Available
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-color)', paddingTop: '10px' }}>
+                        <span>{parseOptions(q.options).length} Choices Available</span>
+                        <span style={{ color: 'var(--accent-primary)', fontWeight: 600, fontSize: '0.78rem' }}>Sample Preview</span>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Infinite Load More Button */}
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '20px' }}>
+                {/* Start Test CTA Card */}
+                <div
+                  className="cosmic-glass"
+                  style={{
+                    padding: '24px 30px',
+                    borderRadius: '16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '20px',
+                    border: '1.5px solid rgba(99, 102, 241, 0.35)',
+                    background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.12) 0%, rgba(168, 85, 247, 0.08) 100%)',
+                    marginTop: '8px',
+                  }}
+                >
+                  <div>
+                    <h4 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>
+                      Ready to start your practice test?
+                    </h4>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: 0 }}>
+                      Take all {displayQuestions.length} questions in an exam-simulated environment with stopwatch timer, digital scratchpad, and question flagging.
+                    </p>
+                  </div>
+
                   <button
-                    onClick={loadMoreInfiniteQuestions}
-                    disabled={loadingMore}
-                    className="btn btn-secondary"
-                    style={{ padding: '14px 36px', fontSize: '1rem', borderRadius: '9999px', display: 'flex', alignItems: 'center', gap: '8px' }}
+                    onClick={startQuiz}
+                    disabled={loading}
+                    className="btn-cosmic"
+                    style={{
+                      padding: '14px 36px',
+                      fontSize: '1.05rem',
+                      fontWeight: 800,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      boxShadow: '0 8px 24px rgba(99, 102, 241, 0.45)',
+                    }}
                   >
-                    <Plus size={18} />
-                    <span>{loadingMore ? 'Loading Infinite Batch...' : 'Load 10 More Questions (Infinite)'}</span>
+                    <Sparkles size={18} />
+                    <span>Start Test Now ({displayQuestions.length} Questions)</span>
                   </button>
                 </div>
               </>
@@ -925,6 +1114,14 @@ export const PracticeArea: React.FC = () => {
           </div>
         </div>
       )}
+      {/* Razorpay Practice Pass Modal */}
+      <RazorpayModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        mode="practice"
+        initialPlan="practice_pass"
+      />
     </div>
   );
 };
+

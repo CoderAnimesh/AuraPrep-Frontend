@@ -322,21 +322,48 @@ export const Onboarding: React.FC = () => {
           </button>
         </form>
 
-        <button
-          onClick={logout}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-secondary)',
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            textAlign: 'center',
-            alignSelf: 'center',
-            textDecoration: 'underline'
-          }}
-        >
-          Sign Out of Account
-        </button>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await setupProfile(user?.name ? user.name.toLowerCase().replace(/\s+/g, '_') : 'scholar', 'United States', 'Other');
+                } catch {
+                  // Fallback: update local user object so they proceed immediately
+                  if (user) {
+                    user.profileCompleted = 1;
+                    window.location.href = '/dashboard';
+                  }
+                }
+              }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--accent-primary)',
+                fontSize: '0.88rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'center',
+              }}
+            >
+              Skip setup → Go to Dashboard
+            </button>
+            <span style={{ color: 'var(--text-muted)' }}>•</span>
+            <button
+              onClick={logout}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-secondary)',
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                textAlign: 'center',
+                textDecoration: 'underline'
+              }}
+            >
+              Sign Out
+            </button>
+          </div>
       </div>
     </div>
   );
