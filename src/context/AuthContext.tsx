@@ -38,7 +38,13 @@ interface AuthContextType {
   token: string | null;
   loading: boolean;
   login: (email: string, password: string, totpCode?: string) => Promise<TOTPChallenge | void>;
-  register: (email: string, name: string, password: string) => Promise<void>;
+  sendSignupOtp: (email: string, name: string) => Promise<string>;
+  verifySignupOtp: (email: string, otp: string) => Promise<{ valid: boolean; totpSecret: string; otpauthUrl: string }>;
+  register: (email: string, name: string, password: string, otp?: string, totpSecret?: string, totpCode?: string) => Promise<void>;
+  forgotPassword: (email: string) => Promise<string>;
+  verifyResetToken: (email: string, token: string) => Promise<boolean>;
+  resetPassword: (email: string, token: string, newPassword: string) => Promise<string>;
+  sendLeadKit: (email: string, delayMinutes?: number) => Promise<string>;
   loginWithGoogle: () => Promise<void>;
   verifyTOTPLogin: (email: string, totpCode: string, secret?: string) => Promise<void>;
   completeTOTPLogin: (email: string, user?: User, token?: string) => void;
@@ -214,15 +220,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('theme', 'light');
   };
 
-  const register = async (email: string, name: string, password: string) => {
+  const sendSignupOtp = async (email: string, name: string): Promise<string> => {
+    const res = await fetch(`${API_BASE_URL}/api/auth/send-signup-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, name }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to send verification code.');
+    }
+    return data.message || 'Verification code sent to your email.';
+  };
+
+  const verifySignupOtp = async (email: string, otp: string): Promise<{ valid: boolean; totpSecret: string; otpauthUrl: string }> => {
+    const res = await fetch(`${API_BASE_URL}/api/auth/verify-signup-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim() }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || 'Invalid or expired email verification code.');
+    }
+    return data;
+  };
+
+  const register = async (
+    email: string,
+    name: string,
+    password: string,
+    otp?: string,
+    totpSecret?: string,
+    totpCode?: string
+  ) => {
     const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, name, password })
+      body: JSON.stringify({ email, name, password, otp, totpSecret, totpCode }),
     });
 
     if (!res.ok) {
-      const errData = await res.json();
+      const errData = await res.json().catch(() => ({}));
       throw new Error(errData.message || 'Registration failed.');
     }
 
@@ -232,6 +273,77 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(data.user);
     document.documentElement.setAttribute('data-theme', 'light');
     localStorage.setItem('theme', 'light');
+  };
+
+  const forgotPassword = async (email: string): Promise<string> => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+        signal: controller.signal,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || 'Failed to process forgot password request.');
+      }
+      return data.message || 'Password reset link sent to your email.';
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        throw new Error(`Server request timed out. Please ensure the backend server is running at ${API_BASE_URL}.`);
+      }
+      if (err.message && err.message.includes('Failed to fetch')) {
+        throw new Error(`Unable to reach backend at ${API_BASE_URL}. If running locally, make sure your backend server is started on port 5000.`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
+
+  const verifyResetToken = async (email: string, token: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/auth/verify-reset-token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, token }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const resetPassword = async (email: string, token: string, newPassword: string): Promise<string> => {
+    const res = await fetch(`${API_BASE_URL}/api/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, token, newPassword }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to reset password.');
+    }
+    return data.message || 'Password successfully updated.';
+  };
+
+  const sendLeadKit = async (email: string, delayMinutes?: number): Promise<string> => {
+    const res = await fetch(`${API_BASE_URL}/api/auth/lead-kit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, delayMinutes }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to send diagnostic kit.');
+    }
+    return data.message || 'Diagnostic kit dispatched!';
   };
 
   const loginWithGoogle = async () => {
@@ -431,7 +543,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       token,
       loading,
       login,
+      sendSignupOtp,
+      verifySignupOtp,
       register,
+      forgotPassword,
+      verifyResetToken,
+      resetPassword,
+      sendLeadKit,
       loginWithGoogle,
       verifyTOTPLogin,
       completeTOTPLogin,

@@ -12,6 +12,7 @@ import {
   AlertCircle,
   Loader2,
   Globe,
+  Tag,
 } from 'lucide-react';
 
 interface RazorpayModalProps {
@@ -53,6 +54,96 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentSlipSent, setPaymentSlipSent] = useState<{
+    invoiceNumber: string;
+    message: string;
+  } | null>(null);
+
+  // Coupon state
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountPercent: number;
+    originalAmount: number;
+    discountAmount: number;
+    finalAmount: number;
+    message: string;
+  } | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+
+  const PLAN_PRICES: Record<string, number> = {
+    vocab_monthly: 499,
+    vocab_yearly: 2499,
+    practice_pass: 1499,
+  };
+
+  const basePrice = PLAN_PRICES[selectedPlan] || (mode === 'vocab' ? (selectedPlan === 'vocab_yearly' ? 2499 : 499) : 1499);
+  const discountAmount = appliedCoupon ? Math.round((basePrice * appliedCoupon.discountPercent) / 100) : 0;
+  const finalPrice = Math.max(1, basePrice - discountAmount);
+
+  // Re-calculate coupon discount if plan changes
+  useEffect(() => {
+    if (appliedCoupon) {
+      const newDiscount = Math.round((basePrice * appliedCoupon.discountPercent) / 100);
+      setAppliedCoupon((prev) =>
+        prev
+          ? {
+              ...prev,
+              originalAmount: basePrice,
+              discountAmount: newDiscount,
+              finalAmount: Math.max(1, basePrice - newDiscount),
+            }
+          : null
+      );
+    }
+  }, [selectedPlan, basePrice]);
+
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError(null);
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/payments/apply-coupon`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          couponCode: couponInput.trim().toUpperCase(),
+          planType: selectedPlan,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || 'Invalid coupon code.');
+      }
+
+      setAppliedCoupon({
+        code: data.code,
+        discountPercent: data.discountPercent,
+        originalAmount: data.originalAmount,
+        discountAmount: data.discountAmount,
+        finalAmount: data.finalAmount,
+        message: data.message,
+      });
+      setCouponInput('');
+    } catch (err: any) {
+      setCouponError(err.message || 'Failed to apply coupon.');
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponError(null);
+  };
 
   // Update selected language if initialLanguage prop changes
   useEffect(() => {
@@ -133,6 +224,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             body: JSON.stringify({
               planType: selectedPlan,
               language: mode === 'vocab' ? selectedLanguage : undefined,
+              couponCode: appliedCoupon?.code,
             }),
           });
 
@@ -203,6 +295,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
                 razorpay_signature: response.razorpay_signature,
                 planType: selectedPlan,
                 language: selectedLanguage,
+                couponCode: appliedCoupon?.code,
               }),
             });
 
@@ -214,7 +307,11 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
 
             await refreshUser();
             if (onSuccess) onSuccess();
-            onClose();
+
+            setPaymentSlipSent({
+              invoiceNumber: verifyData.invoiceNumber || `INV-AP-${Date.now().toString().slice(-6)}`,
+              message: verifyData.message || 'Payment verified! Your official payment slip has been dispatched to your email.',
+            });
           } catch (err: any) {
             console.error('[Razorpay] Verification Error:', err);
             setError(err.message || 'Payment verification failed.');
@@ -277,7 +374,90 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             </div>
           )}
 
-          {/* Mode 1: VocabHub Plans */}
+          {/* Payment Success & Official Slip Generated View */}
+          {paymentSlipSent ? (
+            <div style={{ textAlign: 'center', padding: '24px 12px 12px' }}>
+              <div
+                style={{
+                  width: '64px',
+                  height: '64px',
+                  borderRadius: '20px',
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#10b981',
+                  margin: '0 auto 16px',
+                }}
+              >
+                <CheckCircle2 size={36} />
+              </div>
+
+              <h3 style={{ fontSize: '1.4rem', fontWeight: 700, color: '#0f172a', margin: '0 0 8px 0' }}>
+                Payment Confirmed & Verified!
+              </h3>
+
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '4px 12px',
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.25)',
+                  borderRadius: '999px',
+                  color: '#059669',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  marginBottom: '16px',
+                }}
+              >
+                <span>Invoice: {paymentSlipSent.invoiceNumber}</span>
+              </div>
+
+              <p style={{ color: '#475569', fontSize: '0.9rem', lineHeight: 1.55, margin: '0 0 24px 0' }}>
+                Your access to <strong>{currentLangObj.label} ({currentLangObj.sublabel})</strong> is now unlocked! An official payment slip and tax invoice has been generated and dispatched to <strong>{user?.email}</strong> via Unitpost.
+              </p>
+
+              {appliedCoupon && (
+                <div
+                  style={{
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                    borderRadius: '10px',
+                    padding: '8px 12px',
+                    marginBottom: '16px',
+                    fontSize: '0.85rem',
+                    color: '#065f46',
+                    fontWeight: 600,
+                  }}
+                >
+                  Coupon Discount "{appliedCoupon.code}" Applied: -₹{discountAmount} ({appliedCoupon.discountPercent}% Off) itemized on your official invoice.
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentSlipSent(null);
+                  onClose();
+                }}
+                className="btn btn-primary"
+                style={{
+                  width: '100%',
+                  padding: '13px',
+                  fontSize: '0.95rem',
+                  fontWeight: 600,
+                  borderRadius: '12px',
+                }}
+              >
+                Start Learning {currentLangObj.label} Now
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Mode 1: VocabHub Plans */}
           {mode === 'vocab' && (
             <div className="rzp-vocab-container">
               {/* Language Selection Section */}
@@ -368,7 +548,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
                       </div>
                     </div>
                     <div className="rzp-plan-price-block">
-                      <span className="rzp-price highlight">₹2,944</span>
+                      <span className="rzp-price highlight">₹2,499</span>
                       <span className="rzp-period">/ year</span>
                     </div>
                   </div>
@@ -435,6 +615,94 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
             </div>
           )}
 
+          {/* Coupon Code Input & Live Pricing Breakdown */}
+          <div className="rzp-coupon-section">
+            {appliedCoupon ? (
+              <div className="rzp-coupon-applied-box">
+                <div className="rzp-coupon-applied-left">
+                  <div className="rzp-coupon-applied-tag">
+                    <Tag size={13} />
+                    <span>{appliedCoupon.code}</span>
+                  </div>
+                  <div className="rzp-coupon-applied-texts">
+                    <span className="rzp-coupon-applied-title">
+                      {appliedCoupon.discountPercent}% Discount Applied!
+                    </span>
+                    <span className="rzp-coupon-applied-sub">
+                      You save ₹{discountAmount.toLocaleString()} on this order
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRemoveCoupon}
+                  className="rzp-coupon-remove-btn"
+                  title="Remove coupon"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            ) : (
+              <div className="rzp-coupon-input-wrap">
+                <div className="rzp-coupon-field">
+                  <Tag size={15} className="rzp-coupon-icon" />
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
+                    placeholder="Have a coupon code? (e.g. GRE330)"
+                    className="rzp-coupon-input"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleApplyCoupon();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    disabled={couponLoading || !couponInput.trim()}
+                    className="rzp-coupon-apply-btn"
+                  >
+                    {couponLoading ? <Loader2 size={13} className="rzp-spinner" /> : 'Apply'}
+                  </button>
+                </div>
+                {couponError && <span className="rzp-coupon-error">{couponError}</span>}
+              </div>
+            )}
+
+            {/* Price Breakdown */}
+            <div className="rzp-order-summary">
+              <div className="rzp-summary-row">
+                <span className="rzp-summary-label">
+                  {mode === 'vocab'
+                    ? selectedPlan === 'vocab_yearly'
+                      ? `VocabHub 1-Year Pass (${currentLangObj.label})`
+                      : `VocabHub 1-Month Pass (${currentLangObj.label})`
+                    : 'Practice Area Lifetime Access'}
+                </span>
+                <span className={`rzp-summary-val ${appliedCoupon ? 'strikethrough' : ''}`}>
+                  ₹{basePrice.toLocaleString()}
+                </span>
+              </div>
+
+              {appliedCoupon && (
+                <div className="rzp-summary-row discount">
+                  <span className="rzp-summary-label">
+                    Coupon Discount ({appliedCoupon.code} • {appliedCoupon.discountPercent}% OFF)
+                  </span>
+                  <span className="rzp-summary-val discount">-₹{discountAmount.toLocaleString()}</span>
+                </div>
+              )}
+
+              <div className="rzp-summary-row total">
+                <span className="rzp-summary-label">Total Amount Payable</span>
+                <span className="rzp-summary-val total">₹{finalPrice.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+
           {/* Pay Action Button */}
           <button onClick={handlePayment} disabled={loading} className="rzp-pay-button">
             {loading ? (
@@ -446,10 +714,12 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
               <>
                 <CreditCard size={18} />
                 <span>
-                  {mode === 'vocab'
+                  {appliedCoupon
+                    ? `Pay ₹${finalPrice.toLocaleString()} (Save ₹${discountAmount.toLocaleString()})`
+                    : mode === 'vocab'
                     ? selectedPlan === 'vocab_monthly'
                       ? `Pay ₹499 to Unlock ${currentLangObj.label} (30 Days)`
-                      : `Pay ₹2,944 to Unlock ${currentLangObj.label} (365 Days)`
+                      : `Pay ₹2,499 to Unlock ${currentLangObj.label} (365 Days)`
                     : 'Pay ₹1,499 via Razorpay'}
                 </span>
               </>
@@ -472,6 +742,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
               <span>UPI / Cards / Netbanking / Wallets</span>
             </div>
           </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -962,6 +1234,194 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
 
         .rzp-footer-dot {
           color: #cbd5e1;
+        }
+
+        /* Coupon Section Styles */
+        .rzp-coupon-section {
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          border-radius: 14px;
+          padding: 14px;
+          margin-bottom: 16px;
+        }
+
+        .rzp-coupon-applied-box {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          background: #ecfdf5;
+          border: 1px solid #a7f3d0;
+          border-radius: 10px;
+          padding: 10px 14px;
+          margin-bottom: 12px;
+        }
+
+        .rzp-coupon-applied-left {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .rzp-coupon-applied-tag {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          background: #059669;
+          color: #ffffff;
+          font-family: monospace;
+          font-weight: 800;
+          font-size: 0.82rem;
+          padding: 4px 10px;
+          border-radius: 6px;
+          letter-spacing: 0.05em;
+        }
+
+        .rzp-coupon-applied-texts {
+          display: flex;
+          flex-direction: column;
+        }
+
+        .rzp-coupon-applied-title {
+          font-size: 0.85rem;
+          font-weight: 700;
+          color: #065f46;
+        }
+
+        .rzp-coupon-applied-sub {
+          font-size: 0.76rem;
+          color: #047857;
+        }
+
+        .rzp-coupon-remove-btn {
+          background: transparent;
+          border: none;
+          color: #059669;
+          cursor: pointer;
+          padding: 6px;
+          border-radius: 6px;
+          display: flex;
+          align-items: center;
+          transition: background 0.15s ease;
+        }
+
+        .rzp-coupon-remove-btn:hover {
+          background: #d1fae5;
+          color: #047857;
+        }
+
+        .rzp-coupon-input-wrap {
+          margin-bottom: 12px;
+        }
+
+        .rzp-coupon-field {
+          display: flex;
+          align-items: center;
+          background: #ffffff;
+          border: 1px solid #cbd5e1;
+          border-radius: 10px;
+          padding: 3px 5px 3px 12px;
+          gap: 8px;
+          transition: border-color 0.15s ease;
+        }
+
+        .rzp-coupon-field:focus-within {
+          border-color: #6366f1;
+          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+        }
+
+        .rzp-coupon-icon {
+          color: #94a3b8;
+          flex-shrink: 0;
+        }
+
+        .rzp-coupon-input {
+          flex: 1;
+          border: none !important;
+          background: transparent !important;
+          font-size: 0.88rem !important;
+          font-weight: 600 !important;
+          color: #0f172a !important;
+          outline: none !important;
+          padding: 6px 0 !important;
+          text-transform: uppercase;
+        }
+
+        .rzp-coupon-apply-btn {
+          background: #0f172a;
+          color: #ffffff;
+          border: none;
+          padding: 7px 15px;
+          border-radius: 7px;
+          font-size: 0.8rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: opacity 0.15s ease;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .rzp-coupon-apply-btn:hover:not(:disabled) {
+          opacity: 0.9;
+        }
+
+        .rzp-coupon-apply-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
+        .rzp-coupon-error {
+          display: block;
+          font-size: 0.76rem;
+          color: #dc2626;
+          font-weight: 600;
+          margin-top: 5px;
+          padding-left: 4px;
+        }
+
+        .rzp-order-summary {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding-top: 10px;
+          border-top: 1px dashed #e2e8f0;
+        }
+
+        .rzp-summary-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          font-size: 0.84rem;
+          color: #64748b;
+        }
+
+        .rzp-summary-val.strikethrough {
+          text-decoration: line-through;
+          color: #94a3b8;
+        }
+
+        .rzp-summary-row.discount {
+          color: #059669;
+          font-weight: 600;
+        }
+
+        .rzp-summary-val.discount {
+          color: #059669;
+          font-weight: 700;
+        }
+
+        .rzp-summary-row.total {
+          font-size: 0.96rem;
+          font-weight: 800;
+          color: #0f172a;
+          padding-top: 6px;
+          border-top: 1px solid #e2e8f0;
+          margin-top: 2px;
+        }
+
+        .rzp-summary-val.total {
+          color: #6366f1;
+          font-size: 1.12rem;
         }
       `}</style>
     </div>

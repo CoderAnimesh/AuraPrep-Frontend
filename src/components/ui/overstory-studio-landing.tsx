@@ -27,7 +27,10 @@ import * as React from "react"
 import { gsap } from "gsap"
 import { ScrollTrigger } from "gsap/ScrollTrigger"
 
-if (typeof window !== "undefined") gsap.registerPlugin(ScrollTrigger)
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger)
+  gsap.config({ nullTargetWarn: false })
+}
 
 const useIso = typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect
 
@@ -2373,15 +2376,17 @@ export default function OverstoryStudioLanding({
                 </div>
                 <div className="ovs-head-side" data-rv>
                   <p className="ovs-lede">{pc.text}</p>
-                  <div className="ovs-seg" role="group" aria-label="Billing" data-q={quarterly ? "" : undefined}>
-                    <span className="ovs-seg-pill" aria-hidden="true" />
-                    <button type="button" aria-pressed={!quarterly} onClick={() => setQuarterly(false)}>
-                      Monthly
-                    </button>
-                    <button type="button" aria-pressed={quarterly} onClick={() => setQuarterly(true)}>
-                      Quarterly <em>{pc.quarterlyNote}</em>
-                    </button>
-                  </div>
+                  {pc.quarterlyNote ? (
+                    <div className="ovs-seg" role="group" aria-label="Billing" data-q={quarterly ? "" : undefined}>
+                      <span className="ovs-seg-pill" aria-hidden="true" />
+                      <button type="button" aria-pressed={!quarterly} onClick={() => setQuarterly(false)}>
+                        Monthly
+                      </button>
+                      <button type="button" aria-pressed={quarterly} onClick={() => setQuarterly(true)}>
+                        Quarterly <em>{pc.quarterlyNote}</em>
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
               <div className="ovs-plans">
@@ -2410,7 +2415,7 @@ export default function OverstoryStudioLanding({
                         </p>
                         <p className="ovs-plan-price">
                           {v === null ? <span>Custom</span> : <Price value={v} currency={currency} still={still} />}
-                          {v !== null ? <small>{p.unit === "/mo" ? "/month" : p.unit || ""}</small> : null}
+                          {v !== null ? <small>{p.unit === "/mo" ? " / month" : p.unit === "/yr" ? " / year" : p.unit === "lifetime" ? " / lifetime" : p.unit ? ` (${p.unit})` : ""}</small> : null}
                         </p>
                         <p className="ovs-plan-text">{p.text}</p>
                         <ul>

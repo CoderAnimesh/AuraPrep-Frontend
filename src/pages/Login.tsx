@@ -15,6 +15,8 @@ import {
   KeyRound,
   QrCode,
   RotateCw,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TypewriterText } from '../components/TypewriterText';
@@ -31,11 +33,23 @@ export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [successInfo, setSuccessInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Authentication flow steps: 'credentials' | 'signup-otp' | 'totp' | 'forgot-password'
+  const [step, setStep] = useState<'credentials' | 'signup-otp' | 'totp' | 'forgot-password'>('credentials');
+
+  // Sign up Email OTP state
+  const [signupOtpDigits, setSignupOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [resendCountdown, setResendCountdown] = useState<number>(0);
+
+  // Forgot password state
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotSubmitted, setForgotSubmitted] = useState(false);
+
   // TOTP Two-Factor Authentication state
-  const [step, setStep] = useState<'credentials' | 'totp'>('credentials');
   const [isTotpSetup, setIsTotpSetup] = useState(false);
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
   const [totpSecret, setTotpSecret] = useState('');
@@ -43,8 +57,21 @@ export const Login: React.FC = () => {
   const [showManualKey, setShowManualKey] = useState(false);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const signupOtpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  const { login, register, loginWithGoogle, verifyTOTPLogin, completeTOTPLogin, isAuthenticated, user } = useAuth();
+  const {
+    login,
+    register,
+    sendSignupOtp,
+    verifySignupOtp,
+    forgotPassword,
+    loginWithGoogle,
+    verifyTOTPLogin,
+    completeTOTPLogin,
+    isAuthenticated,
+    user,
+  } = useAuth();
+
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -70,6 +97,15 @@ export const Login: React.FC = () => {
     return '';
   };
 
+  // Resend countdown ticker
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const interval = setInterval(() => {
+      setResendCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [resendCountdown]);
+
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const urlError = params.get('error_description') || params.get('error') || params.get('message');
@@ -87,7 +123,6 @@ export const Login: React.FC = () => {
         setEmail(targetEmail);
         sessionStorage.setItem('pending_auth_email', targetEmail);
       } else {
-        // Fallback: If query param or session didn't have email yet, query Neon Auth directly
         neonAuth.getSession().then((sessionRes: any) => {
           const sUser = sessionRes?.data?.user || sessionRes?.user || sessionRes?.session?.user;
           const sEmail = sUser?.email || sUser?.user_metadata?.email || sUser?.emailAddress;
@@ -99,13 +134,11 @@ export const Login: React.FC = () => {
         }).catch(() => {});
       }
 
-      // Check if user has already enabled TOTP
       const local = targetEmail ? getLocalTOTP(targetEmail) : null;
       const isAlreadyConfigured = setupParam === 'false' || (local && local.enabled);
 
       setIsTotpSetup(!isAlreadyConfigured);
 
-      // Only generate or fetch secret if setup is required
       let secret = sessionStorage.getItem('pending_totp_secret');
       if (!secret && local?.secret) {
         secret = local.secret;
@@ -117,78 +150,230 @@ export const Login: React.FC = () => {
         }
       }
 
-      setTotpSecret(secret || '');
+      setTotpSecret(secret || generateTOTPSecret(20));
       setStep('totp');
     } else if (isAuthenticated && step !== 'totp') {
       navigate('/dashboard');
     }
   }, [location.search, isAuthenticated, navigate, step]);
 
-  // Auto focus first OTP input when entering TOTP step
+  // Auto focus first OTP input when entering TOTP or Signup OTP step
   useEffect(() => {
     if (step === 'totp') {
       setTimeout(() => {
         inputRefs.current[0]?.focus();
       }, 150);
+    } else if (step === 'signup-otp') {
+      setTimeout(() => {
+        signupOtpRefs.current[0]?.focus();
+      }, 150);
     }
   }, [step]);
 
+  // Security Policy: strictly block copying, cutting, and pasting on password inputs
+  const blockPasswordClipboard = (e: React.ClipboardEvent) => {
+    e.preventDefault();
+    setError('For security, pasting, copying, and cutting are disabled on password fields. Please type your password directly.');
+  };
+
+  // Submit Credentials (Login or initiate Sign Up OTP verification)
   const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
+    setSuccessInfo('');
 
     const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError('Please provide a valid email address.');
+      return;
+    }
 
+    if (isRegister) {
+      if (!name.trim()) {
+        setError('Full name is required.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match. Please verify both password fields.');
+        return;
+      }
+
+      setLoading(true);
+      try {
+        // Step 1 of Sign Up: Send 6-digit OTP to user's email via Unitpost
+        await sendSignupOtp(cleanEmail, name.trim());
+        sessionStorage.setItem('pending_auth_email', cleanEmail);
+        setSignupOtpDigits(['', '', '', '', '', '']);
+        setResendCountdown(60);
+        setStep('signup-otp');
+        setSuccessInfo(`A 6-digit verification code has been dispatched to ${cleanEmail}.`);
+      } catch (err: any) {
+        setError(err.message || 'Failed to dispatch verification email. Please try again.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // Standard Login
+    setLoading(true);
     try {
-      if (isRegister) {
-        if (!name.trim()) throw new Error('Full name is required.');
-        await register(cleanEmail, name, password);
+      const result = await login(cleanEmail, password);
+      sessionStorage.setItem('pending_auth_email', cleanEmail);
 
-        const secret = generateTOTPSecret(20);
-        saveLocalTOTP(cleanEmail, secret, false);
-        setTotpSecret(secret);
-        setIsTotpSetup(true);
+      if (result && result.requiresTOTP) {
+        const needsSetup = !!result.setupTOTP;
+        setIsTotpSetup(needsSetup);
+        if (needsSetup && result.secret) {
+          setTotpSecret(result.secret);
+          saveLocalTOTP(cleanEmail, result.secret, false);
+        } else {
+          const local = getLocalTOTP(cleanEmail);
+          setTotpSecret(local?.secret || generateTOTPSecret(20));
+        }
         setDigits(['', '', '', '', '', '']);
         setStep('totp');
       } else {
-        const result = await login(cleanEmail, password);
-
-        if (result && result.requiresTOTP) {
-          const needsSetup = !!result.setupTOTP;
-          setIsTotpSetup(needsSetup);
-          if (needsSetup && result.secret) {
-            setTotpSecret(result.secret);
-            saveLocalTOTP(cleanEmail, result.secret, false);
-          } else {
-            const local = getLocalTOTP(cleanEmail);
-            setTotpSecret(local?.secret || '');
-          }
-          setDigits(['', '', '', '', '', '']);
-          setStep('totp');
+        const local = getLocalTOTP(cleanEmail);
+        if (local && local.enabled) {
+          setIsTotpSetup(false);
+          setTotpSecret(local.secret);
         } else {
-          // If server didn't challenge with TOTP, check local policy
-          const local = getLocalTOTP(cleanEmail);
-          if (local && local.enabled) {
-            setIsTotpSetup(false);
-            setTotpSecret(local.secret);
-          } else {
-            const secret = local?.secret || generateTOTPSecret(20);
-            saveLocalTOTP(cleanEmail, secret, false);
-            setTotpSecret(secret);
-            setIsTotpSetup(true);
-          }
-          setDigits(['', '', '', '', '', '']);
-          setStep('totp');
+          const secret = local?.secret || generateTOTPSecret(20);
+          saveLocalTOTP(cleanEmail, secret, false);
+          setTotpSecret(secret);
+          setIsTotpSetup(true);
         }
+        setDigits(['', '', '', '', '', '']);
+        setStep('totp');
       }
     } catch (err: any) {
-      setError(err.message || 'Something went wrong. Please check your credentials and try again.');
+      setError(err.message || 'Invalid email or password. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  // Sign Up OTP digit change handler
+  const handleSignupOtpDigitChange = (index: number, val: string) => {
+    const char = val.replace(/[^0-9]/g, '').slice(-1);
+    const newDigits = [...signupOtpDigits];
+    newDigits[index] = char;
+    setSignupOtpDigits(newDigits);
+
+    if (char && index < 5) {
+      signupOtpRefs.current[index + 1]?.focus();
+    }
+
+    const fullCode = newDigits.join('');
+    if (fullCode.length === 6) {
+      triggerSignupOtpVerification(fullCode);
+    }
+  };
+
+  const handleSignupOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !signupOtpDigits[index] && index > 0) {
+      signupOtpRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleSignupOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6);
+    if (!pasted) return;
+
+    const newDigits = [...signupOtpDigits];
+    for (let i = 0; i < 6; i++) {
+      newDigits[i] = pasted[i] || '';
+    }
+    setSignupOtpDigits(newDigits);
+
+    const nextIndex = Math.min(pasted.length, 5);
+    signupOtpRefs.current[nextIndex]?.focus();
+
+    if (pasted.length === 6) {
+      triggerSignupOtpVerification(pasted);
+    }
+  };
+
+  // Verify Email OTP with backend, then transition to TOTP Authenticator Pairing step
+  const triggerSignupOtpVerification = async (codeToVerify?: string) => {
+    const fullCode = (codeToVerify || signupOtpDigits.join('')).replace(/\s+/g, '');
+    if (fullCode.length !== 6) {
+      setError('Please enter the full 6-digit verification code sent to your email.');
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    setError('');
+    setLoading(true);
+
+    try {
+      // 1. Verify Email OTP with backend and get fresh TOTP secret for pairing
+      const data = await verifySignupOtp(cleanEmail, fullCode);
+
+      // 2. Email verified! Transition to step 'totp' with QR code and authenticator input
+      const secret = data.totpSecret || generateTOTPSecret(20);
+      saveLocalTOTP(cleanEmail, secret, false);
+      setTotpSecret(secret);
+      setIsTotpSetup(true);
+      setDigits(['', '', '', '', '', '']);
+      setStep('totp');
+      setSuccessInfo('Email verified! Scan the QR code with your Authenticator app and enter the 6-digit code to complete registration.');
+    } catch (err: any) {
+      setError(err.message || 'Invalid or expired verification code. Please request a new code.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendSignupOtp = async () => {
+    if (resendCountdown > 0) return;
+    setError('');
+    setSuccessInfo('');
+    setLoading(true);
+
+    try {
+      const cleanEmail = email.trim().toLowerCase();
+      await sendSignupOtp(cleanEmail, name.trim());
+      setResendCountdown(60);
+      setSuccessInfo(`A fresh verification code was sent to ${cleanEmail}.`);
+    } catch (err: any) {
+      setError(err.message || 'Failed to resend verification code.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Forgot Password submission
+  const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setSuccessInfo('');
+
+    const clean = forgotEmail.trim().toLowerCase();
+    if (!clean) {
+      setError('Please provide your registered email address.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await forgotPassword(clean);
+      setForgotSubmitted(true);
+      setSuccessInfo(`If an account exists for ${clean}, a secure reset link has been dispatched via Unitpost.`);
+    } catch (err: any) {
+      setError(err.message || 'Failed to submit forgot password request.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // TOTP Handlers
   const handleDigitChange = (index: number, val: string) => {
     const char = val.replace(/[^0-9]/g, '').slice(-1);
     const newDigits = [...digits];
@@ -239,7 +424,7 @@ export const Login: React.FC = () => {
 
     const targetEmail = resolveCurrentEmail();
     if (!targetEmail) {
-      setError('Session email missing. Please return to login.');
+      setError('Session email missing. Please re-enter your email or return to login.');
       return;
     }
 
@@ -247,21 +432,34 @@ export const Login: React.FC = () => {
     setLoading(true);
 
     try {
-      // 1. Primary verification: Verify against backend database secret (with clientSecret sync fallback)
+      // CASE 1: Completing Sign-Up with Email OTP + Authenticator TOTP
+      if (isRegister && signupOtpDigits.join('').length === 6) {
+        await register(
+          targetEmail,
+          name.trim(),
+          password,
+          signupOtpDigits.join(''),
+          totpSecret || undefined,
+          cleanCode
+        );
+        saveLocalTOTP(targetEmail, totpSecret || 'configured', true);
+        navigate('/dashboard');
+        return;
+      }
+
+      // CASE 2: Standard Login TOTP verification
       try {
         await verifyTOTPLogin(targetEmail, cleanCode, totpSecret || undefined);
         saveLocalTOTP(targetEmail, totpSecret || 'configured', true);
         navigate('/dashboard');
         return;
       } catch (backendErr: any) {
-        // If server actively returned invalid code error, report it directly
         const msg = backendErr.message || '';
         if (msg.toLowerCase().includes('invalid') || msg.toLowerCase().includes('authenticator') || msg.toLowerCase().includes('code')) {
           throw backendErr;
         }
       }
 
-      // 2. Secondary fallback: In case backend is temporarily unreachable
       if (totpSecret) {
         const isValid = verifyTOTP(cleanCode, totpSecret, 1);
         if (!isValid) {
@@ -299,14 +497,21 @@ export const Login: React.FC = () => {
       await loginWithGoogle();
     } catch (err: any) {
       console.error('Google Sign-in error:', err);
-      setError(err.message || 'Google Auth is currently unavailable. Please verify your connection or try again.');
+      const isOrigin403 = String(err?.message || '').includes('403') || err?.status === 403;
+      setError(
+        isOrigin403
+          ? `Domain (${window.location.hostname}) is not authorized in Neon Auth. Please add ${window.location.origin} to Redirect URLs in your Neon Console.`
+          : err.message || 'Google Auth is currently unavailable. Please verify your connection or try again.'
+      );
       setLoading(false);
     }
   };
 
   const currentActiveEmail = resolveCurrentEmail();
-  const otpauthUrl = totpSecret && currentActiveEmail ? getOtpAuthUrl(currentActiveEmail, totpSecret) : '';
+  const effectiveSecret = totpSecret || (currentActiveEmail ? getLocalTOTP(currentActiveEmail)?.secret || '' : '');
+  const otpauthUrl = effectiveSecret && currentActiveEmail ? getOtpAuthUrl(currentActiveEmail, effectiveSecret) : '';
   const isCodeComplete = digits.join('').length === 6;
+  const isSignupOtpComplete = signupOtpDigits.join('').length === 6;
 
   return (
     <div
@@ -326,7 +531,7 @@ export const Login: React.FC = () => {
         className="glass-panel"
         style={{
           width: '100%',
-          maxWidth: step === 'totp' && isTotpSetup && currentActiveEmail ? '740px' : '460px',
+          maxWidth: step === 'totp' && isTotpSetup && currentActiveEmail ? '740px' : '480px',
           padding: '36px 32px',
           borderRadius: '24px',
           boxShadow: '0 24px 70px -15px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--border-color)',
@@ -334,7 +539,8 @@ export const Login: React.FC = () => {
         }}
       >
         <AnimatePresence mode="wait">
-          {step === 'credentials' ? (
+          {/* ================= STEP 1: CREDENTIALS (LOGIN / REGISTER) ================= */}
+          {step === 'credentials' && (
             <motion.div
               key="step-credentials"
               initial={{ opacity: 0, scale: 0.98 }}
@@ -342,7 +548,6 @@ export const Login: React.FC = () => {
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.2 }}
             >
-              {/* Header */}
               <div
                 style={{
                   display: 'flex',
@@ -384,8 +589,8 @@ export const Login: React.FC = () => {
                 </h2>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', margin: 0 }}>
                   {isRegister
-                    ? 'Join AuraPrep and start your customized preparation.'
-                    : 'Log in to continue your path to higher GRE scores.'}
+                    ? 'Create your account with email verification & double-confirm password.'
+                    : 'Log in to continue your path to 330+ GRE scores.'}
                 </p>
               </div>
 
@@ -407,7 +612,24 @@ export const Login: React.FC = () => {
                 </div>
               )}
 
-              {/* Credentials Form */}
+              {/* Success Info */}
+              {successInfo && (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                    color: '#10b981',
+                    fontSize: '0.84rem',
+                    marginBottom: '18px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {successInfo}
+                </div>
+              )}
+
               <form onSubmit={handleCredentialsSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {isRegister && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -427,7 +649,7 @@ export const Login: React.FC = () => {
                       />
                       <input
                         type="text"
-                        placeholder="Ajay Kumar"
+                        placeholder="Animesh Pathak"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         required
@@ -483,7 +705,7 @@ export const Login: React.FC = () => {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    Password
+                    {isRegister ? 'Create Password (min. 8 characters)' : 'Password'}
                   </label>
                   <div style={{ position: 'relative' }}>
                     <Lock
@@ -501,6 +723,10 @@ export const Login: React.FC = () => {
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      onPaste={blockPasswordClipboard}
+                      onCopy={blockPasswordClipboard}
+                      onCut={blockPasswordClipboard}
+                      autoComplete={isRegister ? 'new-password' : 'current-password'}
                       required
                       style={{
                         width: '100%',
@@ -514,7 +740,81 @@ export const Login: React.FC = () => {
                       }}
                     />
                   </div>
+                  {isRegister && (
+                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      Note: Copying and pasting are disabled for your security.
+                    </span>
+                  )}
                 </div>
+
+                {/* Confirm Password (Required for Registration) */}
+                {isRegister && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Confirm Password
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Lock
+                        size={18}
+                        style={{
+                          position: 'absolute',
+                          left: '16px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          color: 'var(--text-muted)',
+                        }}
+                      />
+                      <input
+                        type="password"
+                        placeholder="Re-enter password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        onPaste={blockPasswordClipboard}
+                        onCopy={blockPasswordClipboard}
+                        onCut={blockPasswordClipboard}
+                        autoComplete="new-password"
+                        required
+                        style={{
+                          width: '100%',
+                          padding: '12px 16px 12px 46px',
+                          borderRadius: '10px',
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-secondary)',
+                          color: 'var(--text-primary)',
+                          outline: 'none',
+                          fontSize: '0.92rem',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Forgot Password Link (Only for Login) */}
+                {!isRegister && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-4px' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(email || '');
+                        setError('');
+                        setSuccessInfo('');
+                        setForgotSubmitted(false);
+                        setStep('forgot-password');
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--accent-primary)',
+                        fontSize: '0.82rem',
+                        fontWeight: 500,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -530,7 +830,13 @@ export const Login: React.FC = () => {
                     gap: '8px',
                   }}
                 >
-                  <span>{loading ? 'Please wait...' : isRegister ? 'Create Account' : 'Continue to Authenticator'}</span>
+                  <span>
+                    {loading
+                      ? 'Please wait...'
+                      : isRegister
+                      ? 'Verify Email with OTP'
+                      : 'Continue to Authenticator'}
+                  </span>
                   <ArrowRight size={18} />
                 </button>
               </form>
@@ -588,6 +894,7 @@ export const Login: React.FC = () => {
                   onClick={() => {
                     setIsRegister(!isRegister);
                     setError('');
+                    setSuccessInfo('');
                   }}
                   style={{
                     background: 'transparent',
@@ -602,83 +909,399 @@ export const Login: React.FC = () => {
                 </button>
               </div>
             </motion.div>
-          ) : !currentActiveEmail ? (
+          )}
+
+          {/* ================= STEP 2: SIGN UP EMAIL OTP VERIFICATION ================= */}
+          {step === 'signup-otp' && (
             <motion.div
-              key="step-loading"
+              key="step-signup-otp"
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.2 }}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                textAlign: 'center',
-                padding: '24px 8px',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}
             >
               <div
                 style={{
-                  background: 'rgba(59, 130, 246, 0.1)',
-                  width: '54px',
-                  height: '54px',
-                  borderRadius: '16px',
+                  background: 'linear-gradient(135deg, #10B981 0%, #059669 100%)',
+                  width: '50px',
+                  height: '50px',
+                  borderRadius: '14px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: 'var(--accent-primary)',
-                  marginBottom: '18px',
+                  color: '#fff',
+                  boxShadow: '0 8px 22px rgba(16, 185, 129, 0.3)',
+                  marginBottom: '16px',
                 }}
               >
-                <RotateCw className="animate-spin" size={26} />
+                <Mail size={24} />
               </div>
 
               <h3
                 style={{
-                  fontSize: '1.25rem',
+                  fontSize: '1.45rem',
                   fontFamily: 'var(--font-heading)',
                   margin: '0 0 8px 0',
                   color: 'var(--text-primary)',
                   fontWeight: 700,
+                  textAlign: 'center',
                 }}
               >
-                Connecting Security Session...
+                Verify Your Email
               </h3>
 
               <p
                 style={{
                   color: 'var(--text-secondary)',
-                  fontSize: '0.85rem',
-                  margin: '0 0 24px 0',
+                  fontSize: '0.86rem',
+                  margin: '0 0 20px 0',
+                  textAlign: 'center',
                   lineHeight: 1.5,
-                  maxWidth: '340px',
+                  maxWidth: '380px',
                 }}
               >
-                Synchronizing your account credentials with AuraPrep 2FA.
+                We have sent a 6-digit confirmation code to <strong>{email}</strong> via Unitpost. Please enter it below to create your account.
               </p>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('credentials');
-                  setError('');
-                  navigate('/login', { replace: true });
+              {error && (
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    background: 'rgba(239, 68, 68, 0.08)',
+                    border: '1px solid rgba(239, 68, 68, 0.2)',
+                    color: 'var(--accent-error)',
+                    fontSize: '0.82rem',
+                    marginBottom: '16px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {error}
+                </div>
+              )}
+
+              {successInfo && (
+                <div
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                    color: '#10b981',
+                    fontSize: '0.82rem',
+                    marginBottom: '16px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {successInfo}
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  triggerSignupOtpVerification();
                 }}
-                className="btn btn-secondary"
+                style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '22px' }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {signupOtpDigits.map((digit, idx) => (
+                    <React.Fragment key={idx}>
+                      <input
+                        ref={(el) => {
+                          signupOtpRefs.current[idx] = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={1}
+                        value={digit}
+                        onChange={(e) => handleSignupOtpDigitChange(idx, e.target.value)}
+                        onKeyDown={(e) => handleSignupOtpKeyDown(idx, e)}
+                        onPaste={handleSignupOtpPaste}
+                        style={{
+                          width: '46px',
+                          height: '54px',
+                          textAlign: 'center',
+                          fontSize: '1.5rem',
+                          fontWeight: 700,
+                          fontFamily: 'monospace',
+                          color: 'var(--text-primary)',
+                          background: 'var(--bg-secondary)',
+                          border: digit
+                            ? '2px solid var(--accent-primary)'
+                            : '1.5px solid var(--border-color)',
+                          borderRadius: '12px',
+                          outline: 'none',
+                          transition: 'all 0.15s ease',
+                          boxShadow: digit ? '0 0 0 3px rgba(59, 130, 246, 0.15)' : 'none',
+                        }}
+                      />
+                      {idx === 2 && (
+                        <span
+                          style={{
+                            fontSize: '1.2rem',
+                            fontWeight: 600,
+                            color: 'var(--text-muted)',
+                            userSelect: 'none',
+                          }}
+                        >
+                          &ndash;
+                        </span>
+                      )}
+                    </React.Fragment>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <button
+                    type="submit"
+                    disabled={loading || !isSignupOtpComplete}
+                    className="btn btn-primary"
+                    style={{
+                      width: '100%',
+                      padding: '13px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      fontSize: '0.92rem',
+                      fontWeight: 600,
+                      borderRadius: '12px',
+                      opacity: isSignupOtpComplete ? 1 : 0.6,
+                    }}
+                  >
+                    <span>{loading ? 'Verifying...' : 'Verify & Complete Registration'}</span>
+                    <ArrowRight size={18} />
+                  </button>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep('credentials');
+                        setError('');
+                        setSuccessInfo('');
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--text-secondary)',
+                        fontSize: '0.8rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '4px',
+                      }}
+                    >
+                      <ArrowLeft size={13} />
+                      <span>Change Email / Back</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={resendCountdown > 0 || loading}
+                      onClick={handleResendSignupOtp}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: resendCountdown > 0 ? 'var(--text-muted)' : 'var(--accent-primary)',
+                        fontSize: '0.8rem',
+                        fontWeight: 600,
+                        cursor: resendCountdown > 0 ? 'not-allowed' : 'pointer',
+                        padding: '4px',
+                      }}
+                    >
+                      {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend code'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </motion.div>
+          )}
+
+          {/* ================= STEP 3: FORGOT PASSWORD ================= */}
+          {step === 'forgot-password' && (
+            <motion.div
+              key="step-forgot-password"
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.2 }}
+            >
+              <div
                 style={{
-                  display: 'inline-flex',
+                  display: 'flex',
+                  flexDirection: 'column',
                   alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '0.84rem',
-                  padding: '10px 18px',
-                  borderRadius: '10px',
+                  gap: '12px',
+                  marginBottom: '24px',
+                  textAlign: 'center',
                 }}
               >
-                <ArrowLeft size={14} />
-                <span>Return to Login</span>
-              </button>
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)',
+                    width: '46px',
+                    height: '46px',
+                    borderRadius: '12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#fff',
+                    boxShadow: '0 8px 20px rgba(99, 102, 241, 0.3)',
+                  }}
+                >
+                  <KeyRound size={22} />
+                </div>
+                <h2
+                  style={{
+                    fontSize: '1.5rem',
+                    fontFamily: 'var(--font-heading)',
+                    margin: 0,
+                    color: 'var(--text-primary)',
+                    fontWeight: 700,
+                  }}
+                >
+                  Reset Your Password
+                </h2>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem', margin: 0, lineHeight: 1.45 }}>
+                  Enter your registered account email. We will check our records and send you a secure password reset link via Unitpost.
+                </p>
+              </div>
+
+              {error && (
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    background: 'rgba(239, 68, 68, 0.08)',
+                    border: '1px solid rgba(239, 68, 68, 0.2)',
+                    color: 'var(--accent-error)',
+                    fontSize: '0.84rem',
+                    marginBottom: '18px',
+                    textAlign: 'center',
+                  }}
+                >
+                  {error}
+                </div>
+              )}
+
+              {forgotSubmitted ? (
+                <div
+                  style={{
+                    padding: '16px',
+                    borderRadius: '12px',
+                    background: 'rgba(16, 185, 129, 0.08)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
+                    textAlign: 'center',
+                    marginBottom: '20px',
+                  }}
+                >
+                  <CheckCircle2 size={32} style={{ color: '#10b981', margin: '0 auto 8px' }} />
+                  <h4 style={{ margin: '0 0 6px 0', color: 'var(--text-primary)', fontSize: '0.98rem' }}>
+                    Reset Link Dispatched!
+                  </h4>
+                  <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.45 }}>
+                    If <strong>{forgotEmail}</strong> is registered with AuraPrep, an email with a 1-hour secure reset link has been dispatched via Unitpost.
+                  </p>
+                </div>
+              ) : (
+                <form onSubmit={handleForgotPasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Registered Email Address
+                    </label>
+                    <div style={{ position: 'relative' }}>
+                      <Mail
+                        size={18}
+                        style={{
+                          position: 'absolute',
+                          left: '16px',
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          color: 'var(--text-muted)',
+                        }}
+                      />
+                      <input
+                        type="email"
+                        placeholder="you@example.com"
+                        value={forgotEmail}
+                        onChange={(e) => setForgotEmail(e.target.value)}
+                        required
+                        style={{
+                          width: '100%',
+                          padding: '12px 16px 12px 46px',
+                          borderRadius: '10px',
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-secondary)',
+                          color: 'var(--text-primary)',
+                          outline: 'none',
+                          fontSize: '0.92rem',
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="btn btn-primary"
+                    style={{
+                      width: '100%',
+                      padding: '12px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
+                      marginTop: '4px',
+                    }}
+                  >
+                    <span>{loading ? 'Checking Records...' : 'Send Password Reset Link'}</span>
+                    <ArrowRight size={18} />
+                  </button>
+                </form>
+              )}
+
+              <div style={{ marginTop: '20px', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('credentials');
+                    setError('');
+                    setSuccessInfo('');
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-secondary)',
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <ArrowLeft size={14} />
+                  <span>Return to Login</span>
+                </button>
+              </div>
             </motion.div>
-          ) : (
+          )}
+
+          {/* ================= STEP 4: TOTP AUTHENTICATOR APP PAIRING / ENTRY ================= */}
+          {step === 'totp' && (
             <motion.div
               key="step-totp"
               initial={{ opacity: 0, scale: 0.98 }}
@@ -686,8 +1309,58 @@ export const Login: React.FC = () => {
               exit={{ opacity: 0, scale: 0.98 }}
               transition={{ duration: 0.2 }}
             >
-              {/* CASE A: FIRST TIME SETUP ONLY (Shows QR Code pairing) */}
-              {isTotpSetup ? (
+              {/* If active email was somehow not stored, show prompt instead of broken state */}
+              {!currentActiveEmail ? (
+                <div style={{ textAlign: 'center', padding: '16px 8px' }}>
+                  <AlertCircle size={36} style={{ color: 'var(--accent-warning)', margin: '0 auto 12px' }} />
+                  <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
+                    Confirm Email Address
+                  </h3>
+                  <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginBottom: '16px' }}>
+                    Please enter the email associated with your AuraPrep authenticator setup.
+                  </p>
+                  <input
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-secondary)',
+                      color: 'var(--text-primary)',
+                      marginBottom: '14px',
+                      fontSize: '0.92rem',
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setStep('credentials')}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        if (email.trim()) {
+                          sessionStorage.setItem('pending_auth_email', email.trim().toLowerCase());
+                          if (!totpSecret) {
+                            setTotpSecret(generateTOTPSecret(20));
+                          }
+                        }
+                      }}
+                    >
+                      Continue
+                    </button>
+                  </div>
+                </div>
+              ) : isTotpSetup ? (
+                /* CASE A: FIRST TIME TOTP SETUP (QR CODE + 6 DIGITS) */
                 <div
                   style={{
                     display: 'grid',
@@ -696,7 +1369,7 @@ export const Login: React.FC = () => {
                     alignItems: 'center',
                   }}
                 >
-                  {/* LEFT COLUMN: QR Code & Authenticator Pairing */}
+                  {/* Left Column: QR Code & Setup */}
                   <div
                     style={{
                       display: 'flex',
@@ -729,7 +1402,7 @@ export const Login: React.FC = () => {
                       <span>First-Time Authenticator Setup</span>
                     </div>
 
-                    {/* QR Code Container */}
+                    {/* QR Container */}
                     <div
                       style={{
                         background: '#ffffff',
@@ -759,7 +1432,7 @@ export const Login: React.FC = () => {
                         />
                       ) : (
                         <div style={{ width: 140, height: 140, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ fontSize: '0.8rem', color: '#666' }}>Loading QR...</span>
+                          <span style={{ fontSize: '0.8rem', color: '#666' }}>Generating QR...</span>
                         </div>
                       )}
                     </div>
@@ -826,7 +1499,7 @@ export const Login: React.FC = () => {
                             whiteSpace: 'nowrap',
                           }}
                         >
-                          {totpSecret}
+                          {effectiveSecret}
                         </code>
                         <button
                           type="button"
@@ -853,7 +1526,7 @@ export const Login: React.FC = () => {
                     )}
                   </div>
 
-                  {/* RIGHT COLUMN: 6-Digit Segmented Input */}
+                  {/* Right Column: 6-Digit Segmented Code Input */}
                   <div
                     style={{
                       display: 'flex',
@@ -905,7 +1578,7 @@ export const Login: React.FC = () => {
                           lineHeight: 1.45,
                         }}
                       >
-                        Scan the QR code once with Google Authenticator, then enter the 6-digit code shown for <strong>{currentActiveEmail}</strong>.
+                        Scan the QR code once, then enter the 6-digit code shown for <strong>{currentActiveEmail}</strong>.
                       </p>
                     </div>
 
@@ -1059,7 +1732,7 @@ export const Login: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                /* CASE B: RETURNING LOGIN (No QR Code! Clean 6-digit code entry only) */
+                /* CASE B: RETURNING LOGIN (CLEAN 6-DIGIT CODE ENTRY ONLY) */
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                   <div
                     style={{

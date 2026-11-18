@@ -894,8 +894,8 @@ export const VocabHub: React.FC = () => {
             </h3>
             <p style={{ color: 'var(--text-secondary)', maxWidth: '540px', margin: '0 auto', lineHeight: 1.5 }}>
               {!isLanguageUnlocked(selectedLanguage)
-                ? `Learning ${activeLang.label} requires unlocking this language. Choose a Monthly Plan (₹499/mo, Modules 1–5) or Yearly Plan (₹2944/yr, All Modules 1–10).`
-                : `Your Monthly Plan unlocks Modules 1–5 for ${activeLang.label}. Upgrade to the Yearly Plan (₹2944/yr) to unlock all Modules 6 to 10 and advanced sentence tests.`}
+                ? `Learning ${activeLang.label} requires unlocking this language. Choose a Monthly Plan (₹499/mo, Modules 1–5) or Yearly Plan (₹2499/yr, All Modules 1–10).`
+                : `Your Monthly Plan unlocks Modules 1–5 for ${activeLang.label}. Upgrade to the Yearly Plan (₹2499/yr) to unlock all Modules 6 to 10 and advanced sentence tests.`}
             </p>
           </div>
 
@@ -916,7 +916,7 @@ export const VocabHub: React.FC = () => {
               <Sparkles size={16} />
               <span>
                 {!isLanguageUnlocked(selectedLanguage)
-                  ? `Unlock ${activeLang.label} Plan (₹499/mo or ₹2944/yr)`
+                  ? `Unlock ${activeLang.label} Plan (₹499/mo or ₹2499/yr)`
                   : `Upgrade to Yearly Plan (Unlock All Modules)`}
               </span>
             </button>

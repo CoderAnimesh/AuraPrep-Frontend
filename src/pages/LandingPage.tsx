@@ -165,52 +165,48 @@ const OVERSTORY_QUOTES: OvsQuote[] = [
 
 const OVERSTORY_PLANS: OvsPlan[] = [
   {
-    name: 'Monthly GRE Pass',
-    price: 49,
-    quarterly: 39,
+    name: 'Monthly Language Pass',
+    price: 499,
     unit: '/mo',
-    text: 'Flexible month-to-month access for focused sprint prep.',
+    text: 'Flexible month-to-month access per language. Unlocks Modules 1 to 5 with etymology and audio.',
     features: [
-      '34 Vocabulary Groups (1,200+ words)',
-      'Full Quant & Verbal Question Matrix',
-      'Section Diagnostic Drills',
-      'Instant Trap Analysis HUD',
+      'Monthly access for chosen language',
+      'Modules 1 to 5 (600 high-frequency words)',
+      'Etymological roots, audio pronunciation & mnemonics',
+      'Spaced-repetition review & diagnostic drills',
     ],
-    cta: 'Enroll Monthly',
+    cta: 'Unlock Monthly Pass',
     featured: false,
   },
   {
-    name: 'Full Season GRE Pass',
-    price: 89,
-    quarterly: 59,
-    unit: '/mo',
-    text: 'Our most comprehensive pass for ambitious 325+ targets.',
+    name: 'Yearly Language Pass',
+    price: 2499,
+    unit: '/yr',
+    text: 'Comprehensive full 365-day access per language. Unlocks all Modules 1 to 10 with advanced tests.',
     features: [
-      'All 34 Vocab Groups with Spaced Repetition',
-      'Complete Quant & Verbal Matrix (1,500+ Qs)',
-      'Full Section-Adaptive Simulators',
-      'Cognitive Error Telemetry & Custom Review',
-      'Ivy League & M7 Admissions Cutoff Planner',
-      'Live Weekly Strategy Masterclasses',
+      'Full 365-day access for chosen language',
+      'All Modules 1 to 10 (1,200+ high-yield words)',
+      'Advanced sentence equivalence & root valences',
+      'Adaptive spaced-repetition retention engine',
+      'Best value: Save over 58% compared to monthly',
     ],
-    cta: 'Get Season Pass',
+    cta: 'Get Yearly Pass',
     featured: true,
-    badge: 'Most Popular',
+    badge: 'Best Value',
   },
   {
-    name: '1-on-1 GRE Coaching',
-    price: 199,
-    quarterly: 149,
-    unit: '/mo',
-    text: 'Small-group cohort coaching with 99th-percentile GRE mentors.',
+    name: 'Practice Area Lifetime Pass',
+    price: 1499,
+    unit: 'lifetime',
+    text: 'Complete lifetime access to the full Quantitative & Verbal question matrix with cognitive telemetry.',
     features: [
-      'Everything in Full Season GRE Pass',
-      'Weekly 1-on-1 Strategy & Audit Sessions',
-      'Direct WhatsApp / Telegram Mentor Access',
-      'Personalized Error Telemetry Action Plans',
-      'Official AWA Essay Scoring & Edits',
+      '1,500+ Discrete Quant & Verbal question matrix',
+      'Full section-adaptive test simulators',
+      'Cognitive Error Telemetry & diagnostic review',
+      'Instant ETS Trap Analysis HUD',
+      'Lifetime unlimited access (zero recurring fees)',
     ],
-    cta: 'Apply For Pod',
+    cta: 'Unlock Lifetime Practice',
     featured: false,
   },
 ];
@@ -299,12 +295,19 @@ export const LandingPage: React.FC = () => {
           steps: OVERSTORY_STEPS,
         }}
         quotes={OVERSTORY_QUOTES}
+        currency="₹"
         pricing={{
           kicker: '06 / Tuition Passes',
           title: 'Transparent tuition. Zero recurring traps.',
-          text: 'Every pass includes full access to the question matrix, adaptive drills, and cognitive error telemetry.',
-          quarterlyNote: 'Save up to 40%',
+          text: 'Choose your focused preparation tier. Flexible monthly or yearly language modules and lifetime practice access.',
           plans: OVERSTORY_PLANS,
+        }}
+        onBook={(planRef) => {
+          if (planRef.toLowerCase().includes('practice')) {
+            navigate(isAuthenticated ? '/practice' : '/login');
+          } else {
+            navigate(isAuthenticated ? '/vocab' : '/login');
+          }
         }}
         faq={{
           kicker: '07 / Frequent Inquiries',
@@ -441,7 +444,6 @@ export const LandingPage: React.FC = () => {
             </div>
           </div>
         </section>
-
 
         {/* Anchors for Curriculum and Tuition quick scroll */}
         <div id="pillars" aria-hidden="true" style={{ position: 'absolute', pointerEvents: 'none' }} />
