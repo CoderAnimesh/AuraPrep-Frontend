@@ -244,9 +244,10 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
       }
 
       const activeKey =
-        import.meta.env.VITE_RAZORPAY_KEY_ID && import.meta.env.VITE_RAZORPAY_KEY_ID !== 'rzp_test_YOUR_KEY_ID'
+        orderData.keyId ||
+        (import.meta.env.VITE_RAZORPAY_KEY_ID && import.meta.env.VITE_RAZORPAY_KEY_ID !== 'rzp_test_YOUR_KEY_ID'
           ? import.meta.env.VITE_RAZORPAY_KEY_ID
-          : orderData.keyId || 'rzp_test_TZsAzjL74JugvO';
+          : '');
 
       // 2. Configure Official Razorpay Checkout Options
       const options = {

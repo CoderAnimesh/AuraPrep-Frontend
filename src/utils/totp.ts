@@ -4,9 +4,7 @@
  * Microsoft Authenticator, Authy, and standard 2FA authenticator apps.
  */
 
-const BASE32_ALPHABET: string =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_BASE32_ALPHABET) ||
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 /**
  * Generate a random Base32 TOTP secret key
