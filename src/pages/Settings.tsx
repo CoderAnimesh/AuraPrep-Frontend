@@ -374,16 +374,16 @@ export const Settings: React.FC = () => {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Clock size={22} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                <Clock size={22} style={{ color: theme === 'light' ? '#d97706' : '#fbbf24', flexShrink: 0 }} />
                 <div>
-                  <div style={{ color: '#fbbf24', fontWeight: 700, fontSize: '0.92rem' }}>
+                  <div style={{ color: theme === 'light' ? '#b45309' : '#fbbf24', fontWeight: 700, fontSize: '0.92rem' }}>
                     {expiringSoonLangs.length > 0
                       ? `${getLangMeta(expiringSoonLangs[0].lang).label} Plan Expiring in ${
                           expiringSoonLangs[0].days === 1 ? '1 Day' : `${expiringSoonLangs[0].days} Days`
                         }!`
                       : `Plan Expiring in ${planDaysRemaining === 1 ? '1 Day' : `${planDaysRemaining} Days`}!`}
                   </div>
-                  <div style={{ color: '#cbd5e1', fontSize: '0.82rem', marginTop: '2px' }}>
+                  <div style={{ color: theme === 'light' ? '#78350f' : '#cbd5e1', fontSize: '0.82rem', marginTop: '2px' }}>
                     {expiringSoonLangs.length > 0
                       ? `Renew your ${getLangMeta(expiringSoonLangs[0].lang).label} plan via Razorpay to avoid losing access to its vocabulary modules and quizzes.`
                       : 'Renew now via Razorpay to avoid losing access to all English modules, foreign language decks, and sentence exams.'}
@@ -433,12 +433,12 @@ export const Settings: React.FC = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <AlertTriangle size={22} style={{ color: '#ef4444', flexShrink: 0 }} />
                 <div>
-                  <div style={{ color: '#ef4444', fontWeight: 700, fontSize: '0.92rem' }}>
+                  <div style={{ color: theme === 'light' ? '#b91c1c' : '#ef4444', fontWeight: 700, fontSize: '0.92rem' }}>
                     {expiredLangs.length > 0
                       ? `${getLangMeta(expiredLangs[0].lang).label} subscription has expired!`
                       : 'Your subscription has expired!'}
                   </div>
-                  <div style={{ color: '#cbd5e1', fontSize: '0.82rem', marginTop: '2px' }}>
+                  <div style={{ color: theme === 'light' ? '#7f1d1d' : '#cbd5e1', fontSize: '0.82rem', marginTop: '2px' }}>
                     Reactivate your plan to unlock your modules and continue your prep without interruption.
                   </div>
                 </div>
@@ -505,8 +505,8 @@ export const Settings: React.FC = () => {
                         padding: '2px 8px',
                         borderRadius: '9999px',
                         background: activeLanguagesList.length > 0 ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                        color: activeLanguagesList.length > 0 ? '#4ade80' : '#f87171',
-                        border: activeLanguagesList.length > 0 ? '1px solid rgba(34, 197, 94, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
+                        color: activeLanguagesList.length > 0 ? (theme === 'light' ? '#15803d' : '#4ade80') : (theme === 'light' ? '#b91c1c' : '#f87171'),
+                        border: activeLanguagesList.length > 0 ? '1px solid rgba(34, 197, 94, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)',
                       }}
                     >
                       {activeLanguagesList.length} Active {activeLanguagesList.length === 1 ? 'Language' : 'Languages'}
@@ -540,11 +540,13 @@ export const Settings: React.FC = () => {
                         <div
                           key={langKey}
                           style={{
-                            background: 'rgba(0, 0, 0, 0.32)',
+                            background: theme === 'light' ? '#f8fafc' : 'rgba(0, 0, 0, 0.32)',
                             border: isExpired
                               ? '1px solid rgba(239, 68, 68, 0.45)'
                               : isSoon
                               ? '1px solid rgba(245, 158, 11, 0.55)'
+                              : theme === 'light'
+                              ? '1px solid #e2e8f0'
                               : '1px solid rgba(99, 102, 241, 0.22)',
                             borderRadius: '10px',
                             padding: '12px 14px',
@@ -574,13 +576,13 @@ export const Settings: React.FC = () => {
                                       borderRadius: '5px',
                                       fontWeight: 700,
                                       background: isYearly ? 'rgba(56, 189, 248, 0.16)' : 'rgba(168, 85, 247, 0.16)',
-                                      color: isYearly ? '#38bdf8' : '#c084fc',
+                                      color: isYearly ? (theme === 'light' ? '#0369a1' : '#38bdf8') : (theme === 'light' ? '#7e22ce' : '#c084fc'),
                                       border: isYearly ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(168, 85, 247, 0.35)',
                                     }}
                                   >
                                     {isYearly ? 'Yearly (365d)' : 'Monthly (30d)'}
                                   </span>
-                                  <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 500 }}>
+                                  <span style={{ fontSize: '0.72rem', color: theme === 'light' ? '#475569' : '#94a3b8', fontWeight: 500 }}>
                                     {isYearly ? 'Modules 1–10 Unlocked' : 'Modules 1–5 Unlocked'}
                                   </span>
                                 </div>
@@ -599,8 +601,10 @@ export const Settings: React.FC = () => {
                                   ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
                                   : isSoon
                                   ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)'
+                                  : theme === 'light'
+                                  ? 'rgba(99, 102, 241, 0.12)'
                                   : 'rgba(99, 102, 241, 0.16)',
-                                color: isExpired || isSoon ? '#ffffff' : '#c7d2fe',
+                                color: isExpired || isSoon ? '#ffffff' : theme === 'light' ? '#4338ca' : '#c7d2fe',
                                 border: isExpired || isSoon ? 'none' : '1px solid rgba(99, 102, 241, 0.35)',
                                 cursor: 'pointer',
                                 display: 'flex',
@@ -623,7 +627,7 @@ export const Settings: React.FC = () => {
                               flexWrap: 'wrap',
                               gap: '8px',
                               paddingTop: '8px',
-                              borderTop: '1px solid rgba(255, 255, 255, 0.05)',
+                              borderTop: theme === 'light' ? '1px solid #e2e8f0' : '1px solid rgba(255, 255, 255, 0.05)',
                               fontSize: '0.76rem',
                             }}
                           >
@@ -657,10 +661,10 @@ export const Settings: React.FC = () => {
                                   ? 'rgba(245, 158, 11, 0.15)'
                                   : 'rgba(34, 197, 94, 0.12)',
                                 color: isExpired
-                                  ? '#f87171'
+                                  ? (theme === 'light' ? '#b91c1c' : '#f87171')
                                   : isSoon
-                                  ? '#fbbf24'
-                                  : '#4ade80',
+                                  ? (theme === 'light' ? '#b45309' : '#fbbf24')
+                                  : (theme === 'light' ? '#15803d' : '#4ade80'),
                                 border: isExpired
                                   ? '1px solid rgba(239, 68, 68, 0.3)'
                                   : isSoon
@@ -683,7 +687,8 @@ export const Settings: React.FC = () => {
                   /* Fallback for users without specific language entries */
                   <div
                     style={{
-                      background: 'rgba(0, 0, 0, 0.25)',
+                      background: theme === 'light' ? '#f8fafc' : 'rgba(0, 0, 0, 0.25)',
+                      border: theme === 'light' ? '1px solid #e2e8f0' : 'none',
                       borderRadius: '10px',
                       padding: '12px 14px',
                       display: 'flex',
@@ -747,7 +752,7 @@ export const Settings: React.FC = () => {
                     gap: '8px',
                     marginTop: '8px',
                     border: '1px dashed rgba(99, 102, 241, 0.45)',
-                    color: '#c7d2fe',
+                    color: theme === 'light' ? '#4338ca' : '#c7d2fe',
                   }}
                 >
                   <Plus size={15} />
@@ -808,7 +813,8 @@ export const Settings: React.FC = () => {
               {/* Access Status Info */}
               <div
                 style={{
-                  background: 'rgba(0, 0, 0, 0.25)',
+                  background: theme === 'light' ? '#f8fafc' : 'rgba(0, 0, 0, 0.25)',
+                  border: theme === 'light' ? '1px solid #e2e8f0' : 'none',
                   borderRadius: '10px',
                   padding: '12px 14px',
                   display: 'flex',
@@ -822,7 +828,7 @@ export const Settings: React.FC = () => {
                   <span
                     style={{
                       fontWeight: 700,
-                      color: isPracticeUnlocked ? '#34d399' : 'var(--text-muted)',
+                      color: isPracticeUnlocked ? (theme === 'light' ? '#047857' : '#34d399') : 'var(--text-muted)',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -830,7 +836,7 @@ export const Settings: React.FC = () => {
                   >
                     {isPracticeUnlocked ? (
                       <>
-                        <CheckCircle2 size={14} style={{ color: '#34d399' }} /> Lifetime Unlocked
+                        <CheckCircle2 size={14} style={{ color: theme === 'light' ? '#047857' : '#34d399' }} /> Lifetime Unlocked
                       </>
                     ) : (
                       'Locked'
@@ -853,11 +859,11 @@ export const Settings: React.FC = () => {
                     padding: '10px',
                     textAlign: 'center',
                     fontSize: '0.84rem',
-                    color: '#34d399',
+                    color: theme === 'light' ? '#047857' : '#34d399',
                     fontWeight: 700,
                     background: 'rgba(16, 185, 129, 0.08)',
                     borderRadius: 'var(--radius-sm)',
-                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                    border: '1px solid rgba(16, 185, 129, 0.25)',
                   }}
                 >
                   ✓ Lifetime Pass Active
@@ -875,7 +881,7 @@ export const Settings: React.FC = () => {
                     justifyContent: 'center',
                     gap: '8px',
                     borderColor: 'rgba(168, 85, 247, 0.4)',
-                    color: '#c084fc',
+                    color: theme === 'light' ? '#6d28d9' : '#c084fc',
                   }}
                 >
                   <CreditCard size={15} />
@@ -1239,7 +1245,6 @@ export const Settings: React.FC = () => {
         initialLanguage={paymentInitialLang}
         onSuccess={async () => {
           await refreshUser();
-          setIsPaymentModalOpen(false);
         }}
       />
     </div>

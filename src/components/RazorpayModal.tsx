@@ -145,14 +145,25 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
     setCouponError(null);
   };
 
-  // Update selected language if initialLanguage prop changes
+  // Update selected language, plan, and reset confirmation state when modal opens/props change
   useEffect(() => {
     if (initialLanguage) {
       setSelectedLanguage(initialLanguage.toLowerCase());
     } else {
       setSelectedLanguage('english');
     }
-  }, [initialLanguage]);
+  }, [initialLanguage, isOpen]);
+
+  useEffect(() => {
+    setSelectedPlan(initialPlan || (mode === 'vocab' ? 'vocab_monthly' : 'practice_pass'));
+  }, [initialPlan, mode, isOpen]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentSlipSent(null);
+      setError(null);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -418,7 +429,15 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
               </div>
 
               <p style={{ color: '#475569', fontSize: '0.9rem', lineHeight: 1.55, margin: '0 0 24px 0' }}>
-                Your access to <strong>{currentLangObj.label} ({currentLangObj.sublabel})</strong> is now unlocked! An official payment slip and tax invoice has been generated and dispatched to <strong>{user?.email}</strong> via Unitpost.
+                {mode === 'practice' ? (
+                  <>
+                    Your <strong>Practice Area Pass (Lifetime Access)</strong> is now unlocked! An official payment slip and tax invoice has been generated and dispatched to <strong>{user?.email}</strong> via Unitpost.
+                  </>
+                ) : (
+                  <>
+                    Your access to <strong>{currentLangObj.label} ({currentLangObj.sublabel})</strong> is now unlocked! An official payment slip and tax invoice has been generated and dispatched to <strong>{user?.email}</strong> via Unitpost.
+                  </>
+                )}
               </p>
 
               {appliedCoupon && (
@@ -453,7 +472,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
                   borderRadius: '12px',
                 }}
               >
-                Start Learning {currentLangObj.label} Now
+                {mode === 'practice' ? 'Continue to Practice Area' : `Start Learning ${currentLangObj.label} Now`}
               </button>
             </div>
           ) : (
