@@ -53,6 +53,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
     initialLanguage || 'english'
   );
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paymentSlipSent, setPaymentSlipSent] = useState<{
     invoiceNumber: string;
@@ -89,11 +90,11 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
       setAppliedCoupon((prev) =>
         prev
           ? {
-              ...prev,
-              originalAmount: basePrice,
-              discountAmount: newDiscount,
-              finalAmount: Math.max(1, basePrice - newDiscount),
-            }
+            ...prev,
+            originalAmount: basePrice,
+            discountAmount: newDiscount,
+            finalAmount: Math.max(1, basePrice - newDiscount),
+          }
           : null
       );
     }
@@ -162,6 +163,8 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
     if (isOpen) {
       setPaymentSlipSent(null);
       setError(null);
+      setLoading(false);
+      setVerifying(false);
     }
   }, [isOpen]);
 
@@ -294,6 +297,7 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
         },
         handler: async function (response: any) {
           setLoading(true);
+          setVerifying(true);
           try {
             const verifyRes = await fetch(`${API_BASE_URL}/api/payments/verify`, {
               method: 'POST',
@@ -317,18 +321,25 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
               throw new Error(verifyData.message || 'Payment signature verification failed.');
             }
 
-            await refreshUser();
-            if (onSuccess) onSuccess();
-
             setPaymentSlipSent({
               invoiceNumber: verifyData.invoiceNumber || `INV-AP-${Date.now().toString().slice(-6)}`,
               message: verifyData.message || 'Payment verified! Your official payment slip has been dispatched to your email.',
             });
+            setLoading(false);
+            setVerifying(false);
+
+            try {
+              await refreshUser();
+              if (onSuccess) onSuccess();
+            } catch (refreshErr) {
+              console.warn('[Razorpay] Post-payment refresh warning:', refreshErr);
+            }
           } catch (err: any) {
             console.error('[Razorpay] Verification Error:', err);
             setError(err.message || 'Payment verification failed.');
           } finally {
             setLoading(false);
+            setVerifying(false);
           }
         },
       };
@@ -478,290 +489,290 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
           ) : (
             <>
               {/* Mode 1: VocabHub Plans */}
-          {mode === 'vocab' && (
-            <div className="rzp-vocab-container">
-              {/* Language Selection Section */}
-              <div className="rzp-language-section">
-                <label className="rzp-lang-label">
-                  <Globe size={15} style={{ color: 'var(--accent-primary, #6366f1)' }} />
-                  <span>Which language do you want to learn?</span>
-                </label>
-                <div className="rzp-language-grid">
-                  {AVAILABLE_LANGUAGES.map((lang) => {
-                    const isSelected = selectedLanguage === lang.code;
-                    return (
-                      <div
-                        key={lang.code}
-                        onClick={() => setSelectedLanguage(lang.code)}
-                        className={`rzp-lang-chip ${isSelected ? 'active' : ''}`}
-                      >
-                        <span className="rzp-lang-flag">{lang.flag}</span>
-                        <div className="rzp-lang-texts">
-                          <span className="rzp-lang-title">{lang.label}</span>
-                          <span className="rzp-lang-sub">{lang.sublabel}</span>
+              {mode === 'vocab' && (
+                <div className="rzp-vocab-container">
+                  {/* Language Selection Section */}
+                  <div className="rzp-language-section">
+                    <label className="rzp-lang-label">
+                      <Globe size={15} style={{ color: 'var(--accent-primary, #6366f1)' }} />
+                      <span>Which language do you want to learn?</span>
+                    </label>
+                    <div className="rzp-language-grid">
+                      {AVAILABLE_LANGUAGES.map((lang) => {
+                        const isSelected = selectedLanguage === lang.code;
+                        return (
+                          <div
+                            key={lang.code}
+                            onClick={() => setSelectedLanguage(lang.code)}
+                            className={`rzp-lang-chip ${isSelected ? 'active' : ''}`}
+                          >
+                            <span className="rzp-lang-flag">{lang.flag}</span>
+                            <div className="rzp-lang-texts">
+                              <span className="rzp-lang-title">{lang.label}</span>
+                              <span className="rzp-lang-sub">{lang.sublabel}</span>
+                            </div>
+                            {isSelected && <Check size={14} className="rzp-lang-check" strokeWidth={3} />}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Plan Choice Cards */}
+                  <div className="rzp-plans-group">
+                    {/* Monthly Plan */}
+                    <div
+                      onClick={() => setSelectedPlan('vocab_monthly')}
+                      className={`rzp-plan-card ${selectedPlan === 'vocab_monthly' ? 'selected' : ''}`}
+                    >
+                      <div className="rzp-plan-main">
+                        <div className="rzp-plan-left">
+                          <div className={`rzp-radio-circle ${selectedPlan === 'vocab_monthly' ? 'checked' : ''}`}>
+                            {selectedPlan === 'vocab_monthly' && <Check size={13} strokeWidth={3} />}
+                          </div>
+                          <div>
+                            <h4 className="rzp-plan-name">Monthly Plan ({currentLangObj.label})</h4>
+                            <p className="rzp-plan-desc">30-day access to {currentLangObj.label} Modules 1–5</p>
+                          </div>
                         </div>
-                        {isSelected && <Check size={14} className="rzp-lang-check" strokeWidth={3} />}
+                        <div className="rzp-plan-price-block">
+                          <span className="rzp-price">₹499</span>
+                          <span className="rzp-period">/ month</span>
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
 
-              {/* Plan Choice Cards */}
-              <div className="rzp-plans-group">
-                {/* Monthly Plan */}
-                <div
-                  onClick={() => setSelectedPlan('vocab_monthly')}
-                  className={`rzp-plan-card ${selectedPlan === 'vocab_monthly' ? 'selected' : ''}`}
-                >
-                  <div className="rzp-plan-main">
-                    <div className="rzp-plan-left">
-                      <div className={`rzp-radio-circle ${selectedPlan === 'vocab_monthly' ? 'checked' : ''}`}>
-                        {selectedPlan === 'vocab_monthly' && <Check size={13} strokeWidth={3} />}
-                      </div>
-                      <div>
-                        <h4 className="rzp-plan-name">Monthly Plan ({currentLangObj.label})</h4>
-                        <p className="rzp-plan-desc">30-day access to {currentLangObj.label} Modules 1–5</p>
-                      </div>
+                      <ul className="rzp-features-list">
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>Unlocks {currentLangObj.label} Modules 1 to 5</span>
+                        </li>
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>30 Days Full Access for {currentLangObj.label}</span>
+                        </li>
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>Sentence Framing Tests & Audio</span>
+                        </li>
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>Renews automatically next month</span>
+                        </li>
+                      </ul>
                     </div>
-                    <div className="rzp-plan-price-block">
-                      <span className="rzp-price">₹499</span>
-                      <span className="rzp-period">/ month</span>
-                    </div>
-                  </div>
 
-                  <ul className="rzp-features-list">
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>Unlocks {currentLangObj.label} Modules 1 to 5</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>30 Days Full Access for {currentLangObj.label}</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>Sentence Framing Tests & Audio</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>Renews automatically next month</span>
-                    </li>
-                  </ul>
-                </div>
+                    {/* Yearly Plan */}
+                    <div
+                      onClick={() => setSelectedPlan('vocab_yearly')}
+                      className={`rzp-plan-card ${selectedPlan === 'vocab_yearly' ? 'selected' : ''}`}
+                    >
+                      <div className="rzp-save-tag">Best Value • Save 51%</div>
 
-                {/* Yearly Plan */}
-                <div
-                  onClick={() => setSelectedPlan('vocab_yearly')}
-                  className={`rzp-plan-card ${selectedPlan === 'vocab_yearly' ? 'selected' : ''}`}
-                >
-                  <div className="rzp-save-tag">Best Value • Save 51%</div>
-
-                  <div className="rzp-plan-main">
-                    <div className="rzp-plan-left">
-                      <div className={`rzp-radio-circle ${selectedPlan === 'vocab_yearly' ? 'checked' : ''}`}>
-                        {selectedPlan === 'vocab_yearly' && <Check size={13} strokeWidth={3} />}
+                      <div className="rzp-plan-main">
+                        <div className="rzp-plan-left">
+                          <div className={`rzp-radio-circle ${selectedPlan === 'vocab_yearly' ? 'checked' : ''}`}>
+                            {selectedPlan === 'vocab_yearly' && <Check size={13} strokeWidth={3} />}
+                          </div>
+                          <div>
+                            <h4 className="rzp-plan-name">Yearly Plan ({currentLangObj.label})</h4>
+                            <p className="rzp-plan-desc">365-day access to ALL {currentLangObj.label} Modules 1–10</p>
+                          </div>
+                        </div>
+                        <div className="rzp-plan-price-block">
+                          <span className="rzp-price highlight">₹2,499</span>
+                          <span className="rzp-period">/ year</span>
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="rzp-plan-name">Yearly Plan ({currentLangObj.label})</h4>
-                        <p className="rzp-plan-desc">365-day access to ALL {currentLangObj.label} Modules 1–10</p>
-                      </div>
-                    </div>
-                    <div className="rzp-plan-price-block">
-                      <span className="rzp-price highlight">₹2,499</span>
-                      <span className="rzp-period">/ year</span>
+
+                      <ul className="rzp-features-list">
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>ALL Modules 1 to 10 Unlocked (Full Deck)</span>
+                        </li>
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>365 Days Unlimited Access for {currentLangObj.label}</span>
+                        </li>
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>Sentence Framing Exam & AI Analytics</span>
+                        </li>
+                        <li>
+                          <CheckCircle2 size={14} className="rzp-check-icon" />
+                          <span>Equivalent to only ₹245/month</span>
+                        </li>
+                      </ul>
                     </div>
                   </div>
-
-                  <ul className="rzp-features-list">
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>ALL Modules 1 to 10 Unlocked (Full Deck)</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>365 Days Unlimited Access for {currentLangObj.label}</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>Sentence Framing Exam & AI Analytics</span>
-                    </li>
-                    <li>
-                      <CheckCircle2 size={14} className="rzp-check-icon" />
-                      <span>Equivalent to only ₹245/month</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Mode 2: Practice Area Pass */}
-          {mode === 'practice' && (
-            <div className="rzp-practice-box">
-              <div className="rzp-practice-header">
-                <div>
-                  <span className="rzp-practice-badge">One-Time Activation</span>
-                  <h4 className="rzp-practice-title">Practice Area Pass</h4>
-                </div>
-                <div className="rzp-plan-price-block">
-                  <span className="rzp-price highlight">₹1,499</span>
-                  <span className="rzp-period">one-time</span>
-                </div>
-              </div>
-
-              <ul className="rzp-practice-list">
-                <li>
-                  <CheckCircle2 size={15} className="rzp-check-icon" />
-                  <span>Unlimited Quantitative Reasoning problem sets</span>
-                </li>
-                <li>
-                  <CheckCircle2 size={15} className="rzp-check-icon" />
-                  <span>Verbal Reasoning & Text Completion database</span>
-                </li>
-                <li>
-                  <CheckCircle2 size={15} className="rzp-check-icon" />
-                  <span>Analytical Writing (AWA) prompt evaluations</span>
-                </li>
-                <li>
-                  <CheckCircle2 size={15} className="rzp-check-icon" />
-                  <span>Data Interpretation & Charts analyzer</span>
-                </li>
-                <li>
-                  <CheckCircle2 size={15} className="rzp-check-icon" />
-                  <span>Permanent lifetime activation on your account</span>
-                </li>
-              </ul>
-            </div>
-          )}
-
-          {/* Coupon Code Input & Live Pricing Breakdown */}
-          <div className="rzp-coupon-section">
-            {appliedCoupon ? (
-              <div className="rzp-coupon-applied-box">
-                <div className="rzp-coupon-applied-left">
-                  <div className="rzp-coupon-applied-tag">
-                    <Tag size={13} />
-                    <span>{appliedCoupon.code}</span>
-                  </div>
-                  <div className="rzp-coupon-applied-texts">
-                    <span className="rzp-coupon-applied-title">
-                      {appliedCoupon.discountPercent}% Discount Applied!
-                    </span>
-                    <span className="rzp-coupon-applied-sub">
-                      You save ₹{discountAmount.toLocaleString()} on this order
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRemoveCoupon}
-                  className="rzp-coupon-remove-btn"
-                  title="Remove coupon"
-                >
-                  <X size={15} />
-                </button>
-              </div>
-            ) : (
-              <div className="rzp-coupon-input-wrap">
-                <div className="rzp-coupon-field">
-                  <Tag size={15} className="rzp-coupon-icon" />
-                  <input
-                    type="text"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
-                    placeholder="Have a coupon code? (e.g. GRE330)"
-                    className="rzp-coupon-input"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleApplyCoupon();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleApplyCoupon}
-                    disabled={couponLoading || !couponInput.trim()}
-                    className="rzp-coupon-apply-btn"
-                  >
-                    {couponLoading ? <Loader2 size={13} className="rzp-spinner" /> : 'Apply'}
-                  </button>
-                </div>
-                {couponError && <span className="rzp-coupon-error">{couponError}</span>}
-              </div>
-            )}
-
-            {/* Price Breakdown */}
-            <div className="rzp-order-summary">
-              <div className="rzp-summary-row">
-                <span className="rzp-summary-label">
-                  {mode === 'vocab'
-                    ? selectedPlan === 'vocab_yearly'
-                      ? `VocabHub 1-Year Pass (${currentLangObj.label})`
-                      : `VocabHub 1-Month Pass (${currentLangObj.label})`
-                    : 'Practice Area Lifetime Access'}
-                </span>
-                <span className={`rzp-summary-val ${appliedCoupon ? 'strikethrough' : ''}`}>
-                  ₹{basePrice.toLocaleString()}
-                </span>
-              </div>
-
-              {appliedCoupon && (
-                <div className="rzp-summary-row discount">
-                  <span className="rzp-summary-label">
-                    Coupon Discount ({appliedCoupon.code} • {appliedCoupon.discountPercent}% OFF)
-                  </span>
-                  <span className="rzp-summary-val discount">-₹{discountAmount.toLocaleString()}</span>
                 </div>
               )}
 
-              <div className="rzp-summary-row total">
-                <span className="rzp-summary-label">Total Amount Payable</span>
-                <span className="rzp-summary-val total">₹{finalPrice.toLocaleString()}</span>
+              {/* Mode 2: Practice Area Pass */}
+              {mode === 'practice' && (
+                <div className="rzp-practice-box">
+                  <div className="rzp-practice-header">
+                    <div>
+                      <span className="rzp-practice-badge">One-Time Activation</span>
+                      <h4 className="rzp-practice-title">Practice Area Pass</h4>
+                    </div>
+                    <div className="rzp-plan-price-block">
+                      <span className="rzp-price highlight">₹1,499</span>
+                      <span className="rzp-period">one-time</span>
+                    </div>
+                  </div>
+
+                  <ul className="rzp-practice-list">
+                    <li>
+                      <CheckCircle2 size={15} className="rzp-check-icon" />
+                      <span>Unlimited Quantitative Reasoning problem sets</span>
+                    </li>
+                    <li>
+                      <CheckCircle2 size={15} className="rzp-check-icon" />
+                      <span>Verbal Reasoning & Text Completion database</span>
+                    </li>
+                    <li>
+                      <CheckCircle2 size={15} className="rzp-check-icon" />
+                      <span>Analytical Writing (AWA) prompt evaluations</span>
+                    </li>
+                    <li>
+                      <CheckCircle2 size={15} className="rzp-check-icon" />
+                      <span>Data Interpretation & Charts analyzer</span>
+                    </li>
+                    <li>
+                      <CheckCircle2 size={15} className="rzp-check-icon" />
+                      <span>Permanent lifetime activation on your account</span>
+                    </li>
+                  </ul>
+                </div>
+              )}
+
+              {/* Coupon Code Input & Live Pricing Breakdown */}
+              <div className="rzp-coupon-section">
+                {appliedCoupon ? (
+                  <div className="rzp-coupon-applied-box">
+                    <div className="rzp-coupon-applied-left">
+                      <div className="rzp-coupon-applied-tag">
+                        <Tag size={13} />
+                        <span>{appliedCoupon.code}</span>
+                      </div>
+                      <div className="rzp-coupon-applied-texts">
+                        <span className="rzp-coupon-applied-title">
+                          {appliedCoupon.discountPercent}% Discount Applied!
+                        </span>
+                        <span className="rzp-coupon-applied-sub">
+                          You save ₹{discountAmount.toLocaleString()} on this order
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveCoupon}
+                      className="rzp-coupon-remove-btn"
+                      title="Remove coupon"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rzp-coupon-input-wrap">
+                    <div className="rzp-coupon-field">
+                      <Tag size={15} className="rzp-coupon-icon" />
+                      <input
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''))}
+                        placeholder="Have a coupon code? (e.g. GRE330)"
+                        className="rzp-coupon-input"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleApplyCoupon();
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleApplyCoupon}
+                        disabled={couponLoading || !couponInput.trim()}
+                        className="rzp-coupon-apply-btn"
+                      >
+                        {couponLoading ? <Loader2 size={13} className="rzp-spinner" /> : 'Apply'}
+                      </button>
+                    </div>
+                    {couponError && <span className="rzp-coupon-error">{couponError}</span>}
+                  </div>
+                )}
+
+                {/* Price Breakdown */}
+                <div className="rzp-order-summary">
+                  <div className="rzp-summary-row">
+                    <span className="rzp-summary-label">
+                      {mode === 'vocab'
+                        ? selectedPlan === 'vocab_yearly'
+                          ? `VocabHub 1-Year Pass (${currentLangObj.label})`
+                          : `VocabHub 1-Month Pass (${currentLangObj.label})`
+                        : 'Practice Area Lifetime Access'}
+                    </span>
+                    <span className={`rzp-summary-val ${appliedCoupon ? 'strikethrough' : ''}`}>
+                      ₹{basePrice.toLocaleString()}
+                    </span>
+                  </div>
+
+                  {appliedCoupon && (
+                    <div className="rzp-summary-row discount">
+                      <span className="rzp-summary-label">
+                        Coupon Discount ({appliedCoupon.code} • {appliedCoupon.discountPercent}% OFF)
+                      </span>
+                      <span className="rzp-summary-val discount">-₹{discountAmount.toLocaleString()}</span>
+                    </div>
+                  )}
+
+                  <div className="rzp-summary-row total">
+                    <span className="rzp-summary-label">Total Amount Payable</span>
+                    <span className="rzp-summary-val total">₹{finalPrice.toLocaleString()}</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
 
-          {/* Pay Action Button */}
-          <button onClick={handlePayment} disabled={loading} className="rzp-pay-button">
-            {loading ? (
-              <>
-                <Loader2 size={18} className="rzp-spinner" />
-                <span>Opening Razorpay Secure Checkout...</span>
-              </>
-            ) : (
-              <>
-                <CreditCard size={18} />
-                <span>
-                  {appliedCoupon
-                    ? `Pay ₹${finalPrice.toLocaleString()} (Save ₹${discountAmount.toLocaleString()})`
-                    : mode === 'vocab'
-                    ? selectedPlan === 'vocab_monthly'
-                      ? `Pay ₹499 to Unlock ${currentLangObj.label} (30 Days)`
-                      : `Pay ₹2,499 to Unlock ${currentLangObj.label} (365 Days)`
-                    : 'Pay ₹1,499 via Razorpay'}
-                </span>
-              </>
-            )}
-          </button>
+              {/* Pay Action Button */}
+              <button onClick={handlePayment} disabled={loading} className="rzp-pay-button">
+                {loading ? (
+                  <>
+                    <Loader2 size={18} className="rzp-spinner" />
+                    <span>{verifying ? 'Verifying Payment & Generating Invoice...' : 'Opening Razorpay Secure Checkout...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <CreditCard size={18} />
+                    <span>
+                      {appliedCoupon
+                        ? `Pay ₹${finalPrice.toLocaleString()} (Save ₹${discountAmount.toLocaleString()})`
+                        : mode === 'vocab'
+                          ? selectedPlan === 'vocab_monthly'
+                            ? `Pay ₹499 to Unlock ${currentLangObj.label} (30 Days)`
+                            : `Pay ₹2,499 to Unlock ${currentLangObj.label} (365 Days)`
+                          : 'Pay ₹1,499 via Razorpay'}
+                    </span>
+                  </>
+                )}
+              </button>
 
-          {/* Security & Reassurance Footer */}
-          <div className="rzp-modal-footer">
-            <div className="rzp-footer-item">
-              <ShieldCheck size={14} className="rzp-footer-icon success" />
-              <span>256-Bit SSL Encrypted</span>
-            </div>
-            <span className="rzp-footer-dot">•</span>
-            <div className="rzp-footer-item">
-              <Zap size={14} className="rzp-footer-icon warning" />
-              <span>Instant Language Activation</span>
-            </div>
-            <span className="rzp-footer-dot">•</span>
-            <div className="rzp-footer-item">
-              <span>UPI / Cards / Netbanking / Wallets</span>
-            </div>
-          </div>
+              {/* Security & Reassurance Footer */}
+              <div className="rzp-modal-footer">
+                <div className="rzp-footer-item">
+                  <ShieldCheck size={14} className="rzp-footer-icon success" />
+                  <span>256-Bit SSL Encrypted</span>
+                </div>
+                <span className="rzp-footer-dot">•</span>
+                <div className="rzp-footer-item">
+                  <Zap size={14} className="rzp-footer-icon warning" />
+                  <span>Instant Language Activation</span>
+                </div>
+                <span className="rzp-footer-dot">•</span>
+                <div className="rzp-footer-item">
+                  <span>UPI / Cards / Netbanking / Wallets</span>
+                </div>
+              </div>
             </>
           )}
         </div>
