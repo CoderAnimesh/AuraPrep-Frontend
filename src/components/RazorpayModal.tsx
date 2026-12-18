@@ -79,26 +79,66 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
     practice_pass: 1499,
   };
 
-  const basePrice = PLAN_PRICES[selectedPlan] || (mode === 'vocab' ? (selectedPlan === 'vocab_yearly' ? 2499 : 499) : 1499);
-  const discountAmount = appliedCoupon ? Math.round((basePrice * appliedCoupon.discountPercent) / 100) : 0;
-  const finalPrice = Math.max(1, basePrice - discountAmount);
+  // Parse user's active language subscriptions
+  const unlockedMap = React.useMemo<Record<string, { plan: string; expiresAt: string }>>(() => {
+    try {
+      if (user?.unlockedLanguages) {
+        return JSON.parse(user.unlockedLanguages);
+      }
+    } catch {
+      // ignore invalid json
+    }
+    return {};
+  }, [user?.unlockedLanguages]);
 
-  // Re-calculate coupon discount if plan changes
+  const getLangSub = (langCode: string) => {
+    const entry = unlockedMap[langCode.toLowerCase()];
+    const expiresMs = entry?.expiresAt ? new Date(entry.expiresAt).getTime() : 0;
+    const isActive = Boolean(expiresMs > Date.now());
+    const remainingDays = isActive
+      ? Math.min(30, Math.max(0, Math.ceil((expiresMs - Date.now()) / (1000 * 60 * 60 * 24))))
+      : 0;
+    return {
+      isActive,
+      plan: isActive ? entry.plan : null,
+      isYearlyOwned: isActive && entry?.plan === 'yearly',
+      isMonthlyOwned: isActive && entry?.plan === 'monthly',
+      remainingDays,
+    };
+  };
+
+  const currentLangSub = getLangSub(selectedLanguage);
+  const allLanguagesYearlyOwned = AVAILABLE_LANGUAGES.every((l) => getLangSub(l.code).isYearlyOwned);
+  const isCurrentPlanBlockedForLang =
+    mode === 'vocab' &&
+    (currentLangSub.isYearlyOwned || (selectedPlan === 'vocab_monthly' && currentLangSub.isMonthlyOwned));
+
+  const upgradeCredit =
+    mode === 'vocab' && selectedPlan === 'vocab_yearly' && currentLangSub.isMonthlyOwned
+      ? Math.min(499, Math.round((499 * currentLangSub.remainingDays) / 30))
+      : 0;
+
+  const basePrice = PLAN_PRICES[selectedPlan] || (mode === 'vocab' ? (selectedPlan === 'vocab_yearly' ? 2499 : 499) : 1499);
+  const priceAfterUpgrade = Math.max(1, basePrice - upgradeCredit);
+  const discountAmount = appliedCoupon ? Math.round((priceAfterUpgrade * appliedCoupon.discountPercent) / 100) : 0;
+  const finalPrice = Math.max(1, priceAfterUpgrade - discountAmount);
+
+  // Re-calculate coupon discount if plan or upgrade credit changes
   useEffect(() => {
     if (appliedCoupon) {
-      const newDiscount = Math.round((basePrice * appliedCoupon.discountPercent) / 100);
+      const newDiscount = Math.round((priceAfterUpgrade * appliedCoupon.discountPercent) / 100);
       setAppliedCoupon((prev) =>
         prev
           ? {
             ...prev,
-            originalAmount: basePrice,
+            originalAmount: priceAfterUpgrade,
             discountAmount: newDiscount,
-            finalAmount: Math.max(1, basePrice - newDiscount),
+            finalAmount: Math.max(1, priceAfterUpgrade - newDiscount),
           }
           : null
       );
     }
-  }, [selectedPlan, basePrice]);
+  }, [selectedPlan, priceAfterUpgrade]);
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) {
@@ -148,16 +188,25 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
 
   // Update selected language, plan, and reset confirmation state when modal opens/props change
   useEffect(() => {
-    if (initialLanguage) {
-      setSelectedLanguage(initialLanguage.toLowerCase());
+    if (!isOpen) return;
+    const requested = (initialLanguage || 'english').toLowerCase();
+    if (mode === 'vocab' && getLangSub(requested).isYearlyOwned) {
+      const firstAvailable = AVAILABLE_LANGUAGES.find((l) => !getLangSub(l.code).isYearlyOwned);
+      setSelectedLanguage(firstAvailable ? firstAvailable.code : requested);
     } else {
-      setSelectedLanguage('english');
+      setSelectedLanguage(requested);
     }
-  }, [initialLanguage, isOpen]);
+  }, [initialLanguage, isOpen, mode]);
 
   useEffect(() => {
-    setSelectedPlan(initialPlan || (mode === 'vocab' ? 'vocab_monthly' : 'practice_pass'));
-  }, [initialPlan, mode, isOpen]);
+    if (!isOpen) return;
+    const targetPlan = initialPlan || (mode === 'vocab' ? 'vocab_monthly' : 'practice_pass');
+    if (mode === 'vocab' && targetPlan === 'vocab_monthly' && getLangSub(selectedLanguage).isMonthlyOwned) {
+      setSelectedPlan('vocab_yearly');
+    } else {
+      setSelectedPlan(targetPlan);
+    }
+  }, [initialPlan, mode, isOpen, selectedLanguage]);
 
   useEffect(() => {
     if (isOpen) {
@@ -499,17 +548,48 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
                     </label>
                     <div className="rzp-language-grid">
                       {AVAILABLE_LANGUAGES.map((lang) => {
-                        const isSelected = selectedLanguage === lang.code;
+                        const sub = getLangSub(lang.code);
+                        const isBlocked = sub.isYearlyOwned;
+                        const isSelected = selectedLanguage === lang.code && !isBlocked;
                         return (
                           <div
                             key={lang.code}
-                            onClick={() => setSelectedLanguage(lang.code)}
-                            className={`rzp-lang-chip ${isSelected ? 'active' : ''}`}
+                            onClick={() => {
+                              if (isBlocked) return;
+                              setSelectedLanguage(lang.code);
+                              if (sub.isMonthlyOwned && selectedPlan === 'vocab_monthly') {
+                                setSelectedPlan('vocab_yearly');
+                              }
+                            }}
+                            title={
+                              isBlocked
+                                ? `${lang.label} Yearly plan is already active`
+                                : sub.isMonthlyOwned
+                                ? `Monthly active (${sub.remainingDays}d left) — upgrade to Yearly with ₹${Math.min(499, Math.round((499 * sub.remainingDays) / 30))} credit`
+                                : `Select ${lang.label}`
+                            }
+                            className={`rzp-lang-chip ${isSelected ? 'active' : ''} ${isBlocked ? 'blocked' : ''}`}
+                            style={
+                              isBlocked
+                                ? {
+                                    opacity: 0.5,
+                                    cursor: 'not-allowed',
+                                    background: '#f1f5f9',
+                                    borderColor: '#cbd5e1',
+                                  }
+                                : undefined
+                            }
                           >
                             <span className="rzp-lang-flag">{lang.flag}</span>
                             <div className="rzp-lang-texts">
                               <span className="rzp-lang-title">{lang.label}</span>
-                              <span className="rzp-lang-sub">{lang.sublabel}</span>
+                              <span className="rzp-lang-sub">
+                                {isBlocked
+                                  ? 'Yearly Active'
+                                  : sub.isMonthlyOwned
+                                  ? `Monthly (${sub.remainingDays}d left)`
+                                  : lang.sublabel}
+                              </span>
                             </div>
                             {isSelected && <Check size={14} className="rzp-lang-check" strokeWidth={3} />}
                           </div>
@@ -522,17 +602,36 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
                   <div className="rzp-plans-group">
                     {/* Monthly Plan */}
                     <div
-                      onClick={() => setSelectedPlan('vocab_monthly')}
-                      className={`rzp-plan-card ${selectedPlan === 'vocab_monthly' ? 'selected' : ''}`}
+                      onClick={() => {
+                        if (currentLangSub.isMonthlyOwned || currentLangSub.isYearlyOwned) return;
+                        setSelectedPlan('vocab_monthly');
+                      }}
+                      className={`rzp-plan-card ${selectedPlan === 'vocab_monthly' && !currentLangSub.isMonthlyOwned && !currentLangSub.isYearlyOwned ? 'selected' : ''}`}
+                      style={
+                        currentLangSub.isMonthlyOwned || currentLangSub.isYearlyOwned
+                          ? { opacity: 0.55, cursor: 'not-allowed', background: '#f8fafc' }
+                          : undefined
+                      }
                     >
                       <div className="rzp-plan-main">
                         <div className="rzp-plan-left">
-                          <div className={`rzp-radio-circle ${selectedPlan === 'vocab_monthly' ? 'checked' : ''}`}>
-                            {selectedPlan === 'vocab_monthly' && <Check size={13} strokeWidth={3} />}
+                          <div className={`rzp-radio-circle ${selectedPlan === 'vocab_monthly' && !currentLangSub.isMonthlyOwned && !currentLangSub.isYearlyOwned ? 'checked' : ''}`}>
+                            {selectedPlan === 'vocab_monthly' && !currentLangSub.isMonthlyOwned && !currentLangSub.isYearlyOwned && <Check size={13} strokeWidth={3} />}
                           </div>
                           <div>
-                            <h4 className="rzp-plan-name">Monthly Plan ({currentLangObj.label})</h4>
-                            <p className="rzp-plan-desc">30-day access to {currentLangObj.label} Modules 1–5</p>
+                            <h4 className="rzp-plan-name">
+                              Monthly Plan ({currentLangObj.label})
+                              {(currentLangSub.isMonthlyOwned || currentLangSub.isYearlyOwned) && (
+                                <span style={{ marginLeft: '8px', fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>
+                                  • Already Active
+                                </span>
+                              )}
+                            </h4>
+                            <p className="rzp-plan-desc">
+                              {currentLangSub.isMonthlyOwned
+                                ? `Active (${currentLangSub.remainingDays} days remaining) — select Yearly below to upgrade with pro-rated credit`
+                                : `30-day access to ${currentLangObj.label} Modules 1–5`}
+                            </p>
                           </div>
                         </div>
                         <div className="rzp-plan-price-block">
@@ -563,23 +662,51 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
 
                     {/* Yearly Plan */}
                     <div
-                      onClick={() => setSelectedPlan('vocab_yearly')}
-                      className={`rzp-plan-card ${selectedPlan === 'vocab_yearly' ? 'selected' : ''}`}
+                      onClick={() => {
+                        if (currentLangSub.isYearlyOwned) return;
+                        setSelectedPlan('vocab_yearly');
+                      }}
+                      className={`rzp-plan-card ${selectedPlan === 'vocab_yearly' && !currentLangSub.isYearlyOwned ? 'selected' : ''}`}
+                      style={
+                        currentLangSub.isYearlyOwned
+                          ? { opacity: 0.55, cursor: 'not-allowed', background: '#f8fafc' }
+                          : undefined
+                      }
                     >
-                      <div className="rzp-save-tag">Best Value • Save 51%</div>
+                      <div className="rzp-save-tag">
+                        {currentLangSub.isMonthlyOwned
+                          ? `Upgrade Credit: -₹${Math.min(499, Math.round((499 * currentLangSub.remainingDays) / 30))} (${currentLangSub.remainingDays}d left)`
+                          : 'Best Value • Save 51%'}
+                      </div>
 
                       <div className="rzp-plan-main">
                         <div className="rzp-plan-left">
-                          <div className={`rzp-radio-circle ${selectedPlan === 'vocab_yearly' ? 'checked' : ''}`}>
-                            {selectedPlan === 'vocab_yearly' && <Check size={13} strokeWidth={3} />}
+                          <div className={`rzp-radio-circle ${selectedPlan === 'vocab_yearly' && !currentLangSub.isYearlyOwned ? 'checked' : ''}`}>
+                            {selectedPlan === 'vocab_yearly' && !currentLangSub.isYearlyOwned && <Check size={13} strokeWidth={3} />}
                           </div>
                           <div>
-                            <h4 className="rzp-plan-name">Yearly Plan ({currentLangObj.label})</h4>
+                            <h4 className="rzp-plan-name">
+                              Yearly Plan ({currentLangObj.label})
+                              {currentLangSub.isYearlyOwned && (
+                                <span style={{ marginLeft: '8px', fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>
+                                  • Already Active
+                                </span>
+                              )}
+                            </h4>
                             <p className="rzp-plan-desc">365-day access to ALL {currentLangObj.label} Modules 1–10</p>
                           </div>
                         </div>
                         <div className="rzp-plan-price-block">
-                          <span className="rzp-price highlight">₹2,499</span>
+                          {currentLangSub.isMonthlyOwned ? (
+                            <>
+                              <span style={{ fontSize: '0.82rem', textDecoration: 'line-through', color: '#94a3b8', marginRight: '6px' }}>₹2,499</span>
+                              <span className="rzp-price highlight">
+                                ₹{(2499 - Math.min(499, Math.round((499 * currentLangSub.remainingDays) / 30))).toLocaleString()}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="rzp-price highlight">₹2,499</span>
+                          )}
                           <span className="rzp-period">/ year</span>
                         </div>
                       </div>
@@ -713,10 +840,19 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
                           : `VocabHub 1-Month Pass (${currentLangObj.label})`
                         : 'Practice Area Lifetime Access'}
                     </span>
-                    <span className={`rzp-summary-val ${appliedCoupon ? 'strikethrough' : ''}`}>
+                    <span className={`rzp-summary-val ${appliedCoupon || upgradeCredit > 0 ? 'strikethrough' : ''}`}>
                       ₹{basePrice.toLocaleString()}
                     </span>
                   </div>
+
+                  {upgradeCredit > 0 && (
+                    <div className="rzp-summary-row discount">
+                      <span className="rzp-summary-label">
+                        Monthly Plan Credit ({currentLangSub.remainingDays} days remaining)
+                      </span>
+                      <span className="rzp-summary-val discount">-₹{upgradeCredit.toLocaleString()}</span>
+                    </div>
+                  )}
 
                   {appliedCoupon && (
                     <div className="rzp-summary-row discount">
@@ -735,17 +871,33 @@ export const RazorpayModal: React.FC<RazorpayModalProps> = ({
               </div>
 
               {/* Pay Action Button */}
-              <button onClick={handlePayment} disabled={loading} className="rzp-pay-button">
+              <button
+                onClick={handlePayment}
+                disabled={loading || allLanguagesYearlyOwned || isCurrentPlanBlockedForLang}
+                className="rzp-pay-button"
+              >
                 {loading ? (
                   <>
                     <Loader2 size={18} className="rzp-spinner" />
                     <span>{verifying ? 'Verifying Payment & Generating Invoice...' : 'Opening Razorpay Secure Checkout...'}</span>
                   </>
+                ) : allLanguagesYearlyOwned && mode === 'vocab' ? (
+                  <>
+                    <CheckCircle2 size={18} />
+                    <span>All Languages Already Unlocked (Yearly)</span>
+                  </>
+                ) : isCurrentPlanBlockedForLang ? (
+                  <>
+                    <CheckCircle2 size={18} />
+                    <span>Plan Already Active for {currentLangObj.label}</span>
+                  </>
                 ) : (
                   <>
                     <CreditCard size={18} />
                     <span>
-                      {appliedCoupon
+                      {upgradeCredit > 0
+                        ? `Pay ₹${finalPrice.toLocaleString()} to Upgrade ${currentLangObj.label} (Saved ₹${(upgradeCredit + discountAmount).toLocaleString()})`
+                        : appliedCoupon
                         ? `Pay ₹${finalPrice.toLocaleString()} (Save ₹${discountAmount.toLocaleString()})`
                         : mode === 'vocab'
                           ? selectedPlan === 'vocab_monthly'
